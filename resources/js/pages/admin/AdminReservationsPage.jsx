@@ -1,0 +1,215 @@
+import React, { useState, useEffect } from 'react';
+import { AdminService } from '../../services/api';
+import { Search, Filter, CheckCircle, XCircle, Users, RefreshCw } from 'lucide-react';
+
+export default function AdminReservationsPage() {
+  const [reservations, setReservations] = useState([]);
+  const [meta, setMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [selectedRes, setSelectedRes] = useState(null);
+  const [actualCount, setActualCount] = useState('');
+
+  useEffect(() => {
+    loadReservations();
+  }, [statusFilter]);
+
+  const loadReservations = async (page = 1) => {
+    try {
+      setLoading(true);
+      const res = await AdminService.getReservations({
+        page,
+        status: statusFilter || undefined,
+        search: search || undefined,
+      });
+      if (res.data?.success) {
+        setReservations(res.data.data);
+        setMeta(res.data.meta);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    loadReservations(1);
+  };
+
+  const handleUpdateStatus = async (id, newStatus) => {
+    try {
+      await AdminService.updateReservationStatus(id, newStatus);
+      loadReservations(meta.current_page);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Gagal mengubah status');
+    }
+  };
+
+  const handleSaveActualCount = async (id) => {
+    if (!actualCount) return;
+    try {
+      const res = reservations.find(r => r.id === id);
+      await AdminService.updateReservationStatus(id, res.reservation_status, parseInt(actualCount));
+      setSelectedRes(null);
+      setActualCount('');
+      loadReservations(meta.current_page);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Gagal menyimpan');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-extrabold text-[#18251c]">Kelola Reservasi</h2>
+          <p className="text-xs text-[#5d6a61]">Daftar seluruh data reservasi wisatawan Sukan River Tubing</p>
+        </div>
+        <div className="text-xs font-semibold text-[#247844] bg-[#e5f2ea] px-3 py-1.5 rounded-lg">
+          Total: {meta.total} Reservasi
+        </div>
+      </div>
+
+      {/* Filter and Search Bar */}
+      <div className="rounded-2xl border border-[#dce4dd] bg-white p-4 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between">
+        <form onSubmit={handleSearch} className="relative w-full sm:w-80">
+          <Search className="absolute left-3 top-2.5 w-4 h-4 text-[#5d6a61]" />
+          <input
+            type="text"
+            placeholder="Cari kode, nama, nomor telepon..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-[#dce4dd] focus:outline-none focus:ring-2 focus:ring-[#247844]"
+          />
+        </form>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <span className="text-xs text-[#5d6a61] flex items-center gap-1">
+            <Filter className="w-3.5 h-3.5" /> Filter:
+          </span>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="text-xs rounded-xl border border-[#dce4dd] px-3 py-1.5 bg-white text-[#18251c] focus:outline-none focus:ring-2 focus:ring-[#247844]"
+          >
+            <option value="">Semua Status</option>
+            <option value="MENUNGGU_PEMBAYARAN">Menunggu Pembayaran</option>
+            <option value="TERKONFIRMASI">Terkonfirmasi</option>
+            <option value="SELESAI">Selesai</option>
+            <option value="BATAL">Batal</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="rounded-2xl border border-[#dce4dd] bg-white shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#fcfefc] text-[#5d6a61] border-b border-[#dce4dd]">
+              <tr>
+                <th className="py-3 px-4 font-semibold">Kode Reservasi</th>
+                <th className="py-3 px-4 font-semibold">Nama & Kontak</th>
+                <th className="py-3 px-4 font-semibold">Jadwal</th>
+                <th className="py-3 px-4 font-semibold">Peserta</th>
+                <th className="py-3 px-4 font-semibold">Biaya</th>
+                <th className="py-3 px-4 font-semibold">Status Pengelompokan</th>
+                <th className="py-3 px-4 font-semibold">Status Reservasi</th>
+                <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#dce4dd]">
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="py-8 text-center text-xs text-[#5d6a61]">
+                    Memuat data reservasi...
+                  </td>
+                </tr>
+              ) : reservations.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="py-8 text-center text-xs text-[#5d6a61]">
+                    Tidak ada reservasi ditemukan.
+                  </td>
+                </tr>
+              ) : (
+                reservations.map((res) => (
+                  <tr key={res.id} className="hover:bg-[#fcfefc]">
+                    <td className="py-3 px-4 font-mono font-bold text-[#247844]">{res.reservation_code}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#18251c]">{res.name}</div>
+                      <div className="text-[11px] text-[#5d6a61]">{res.phone}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-medium text-[#18251c]">{res.schedule?.date || '-'}</div>
+                      <div className="text-[11px] text-[#5d6a61]">{res.schedule?.time} WIB</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#18251c]">{res.participant_count} Org</div>
+                      {res.actual_participant_count !== null && (
+                        <div className="text-[10px] text-teal-600">Aktual: {res.actual_participant_count} org</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-[#18251c]">
+                      Rp {Number(res.total_price).toLocaleString('id-ID')}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e5f2ea] text-[#247844]">
+                        {res.grouping_status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        res.reservation_status === 'TERKONFIRMASI'
+                          ? 'bg-[#e5f2ea] text-[#247844]'
+                          : res.reservation_status === 'MENUNGGU_PEMBAYARAN'
+                          ? 'bg-amber-100 text-amber-800'
+                          : res.reservation_status === 'SELESAI'
+                          ? 'bg-blue-100 text-blue-800'
+                          : 'bg-red-100 text-[#e40014]'
+                      }`}>
+                        {res.reservation_status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {res.reservation_status === 'MENUNGGU_PEMBAYARAN' && (
+                          <button
+                            onClick={() => handleUpdateStatus(res.id, 'TERKONFIRMASI')}
+                            title="Konfirmasi Reservasi"
+                            className="p-1 rounded-md text-[#247844] hover:bg-[#e5f2ea]"
+                          >
+                            <CheckCircle className="w-4 h-4" />
+                          </button>
+                        )}
+                        {res.reservation_status === 'TERKONFIRMASI' && (
+                          <button
+                            onClick={() => handleUpdateStatus(res.id, 'SELESAI')}
+                            title="Tandai Selesai Pengarungan"
+                            className="p-1 rounded-md text-blue-600 hover:bg-blue-50"
+                          >
+                            <CheckCircle className="w-4 h-4" />
+                          </button>
+                        )}
+                        {res.reservation_status !== 'BATAL' && res.reservation_status !== 'SELESAI' && (
+                          <button
+                            onClick={() => handleUpdateStatus(res.id, 'BATAL')}
+                            title="Batalkan Reservasi"
+                            className="p-1 rounded-md text-[#e40014] hover:bg-red-50"
+                          >
+                            <XCircle className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
