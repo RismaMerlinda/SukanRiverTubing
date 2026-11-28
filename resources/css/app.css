@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --radius: 0.75rem;
+    --background: #fcfefc;
+    --foreground: #18251c;
+    --card: #ffffff;
+    --card-foreground: #18251c;
+    --popover: #ffffff;
+    --popover-foreground: #18251c;
+    --primary: #247844;
+    --primary-foreground: #fafdf9;
+    --secondary: #e5f2ea;
+    --secondary-foreground: #21432e;
+    --muted: #ecf2ed;
+    --muted-foreground: #5d6a61;
+    --accent: #f4edd3;
+    --accent-foreground: #5b3a0c;
+    --destructive: #e40014;
+    --border: #dce4dd;
+    --input: #dce4dd;
+    --ring: #247844;
+    --sidebar: #142c1f;
+    --sidebar-foreground: #e3eae4;
+    --sidebar-primary: #3b9555;
+    --sidebar-primary-foreground: #fafdf9;
+    --sidebar-accent: #203c2c;
+    --sidebar-accent-foreground: #f2f7f0;
+    --sidebar-border: #284434;
+    --sidebar-ring: #247844;
+  }
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
