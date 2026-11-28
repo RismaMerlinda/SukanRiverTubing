@@ -1,0 +1,96 @@
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+  },
+});
+
+// Interceptor to inject JWT token
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('sukan_jwt_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+}, (error) => {
+  return Promise.reject(error);
+});
+
+// Interceptor to handle 401 unauthenticated
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      if (window.location.hash.startsWith('#/admin') && !window.location.hash.includes('/admin/login')) {
+        localStorage.removeItem('sukan_jwt_token');
+        localStorage.removeItem('sukan_admin_user');
+        window.location.hash = '#/admin/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const PublicService = {
+  getSchedules: (params) => api.get('/schedules', { params: typeof params === 'string' ? { date: params } : params }),
+  getCalendarSummary: (month) => api.get('/schedules/calendar-summary', { params: { month } }),
+  getSettings: () => api.get('/settings'),
+  createReservation: (data) => api.post('/reservations', data),
+  checkReservation: (query) => api.get('/reservations/check', { params: { query } }),
+  submitChangeRequest: (data) => api.post('/change-requests', data),
+};
+
+export const AdminService = {
+  login: (credentials) => api.post('/admin/login', credentials),
+  logout: () => api.post('/admin/logout'),
+  getMe: () => api.get('/admin/me'),
+  getStats: () => api.get('/admin/stats'),
+  
+  // Reservations
+  getReservations: (params) => api.get('/admin/reservations', { params }),
+  updateReservationStatus: (id, status, actualParticipants) => 
+    api.patch(`/admin/reservations/${id}/status`, { 
+      reservation_status: status, 
+      actual_participant_count: actualParticipants 
+    }),
+  updateGroupingStatus: (id, groupingStatus) =>
+    api.patch(`/admin/reservations/${id}/grouping`, { grouping_status: groupingStatus }),
+
+  // Schedules
+  getSchedules: (params) => api.get('/admin/schedules', { params }),
+  createSchedule: (data) => api.post('/admin/schedules', data),
+  updateSchedule: (id, data) => api.put(`/admin/schedules/${id}`, data),
+  deleteSchedule: (id) => api.delete(`/admin/schedules/${id}`),
+
+  // Groups
+  getGroups: (scheduleId) => api.get('/admin/groups', { params: { schedule_id: scheduleId } }),
+  createGroup: (scheduleId) => api.post('/admin/groups', { schedule_id: scheduleId }),
+  addGroupMember: (groupId, reservationId) => api.post('/admin/groups/member', { group_id: groupId, reservation_id: reservationId }),
+  updateGroupStatus: (groupId, data) => api.patch(`/admin/groups/${groupId}/status`, data),
+
+  // Guides
+  getGuides: () => api.get('/admin/guides'),
+  createGuide: (data) => api.post('/admin/guides', data),
+  updateGuide: (id, data) => api.put(`/admin/guides/${id}`, data),
+  deleteGuide: (id) => api.delete(`/admin/guides/${id}`),
+  assignGuide: (data) => api.post('/admin/assignments', data),
+  getGuideHonors: () => api.get('/admin/assignments/honors'),
+  updateHonorPayment: (id, paymentStatus) => api.patch(`/admin/assignments/${id}/honor-payment`, { payment_status: paymentStatus }),
+
+  // Payments
+  getPayments: (params) => api.get('/admin/payments', { params }),
+  recordPayment: (id, data) => api.post(`/admin/payments/${id}/record`, data),
+
+  // Change requests
+  getChangeRequests: () => api.get('/admin/change-requests'),
+  updateChangeRequest: (id, status, adminNote) => api.patch(`/admin/change-requests/${id}`, { status, admin_note: adminNote }),
+
+  // Settings
+  getSettings: () => api.get('/admin/settings'),
+  updateSettings: (settings) => api.post('/admin/settings', { settings }),
+};
+
+export default api;
