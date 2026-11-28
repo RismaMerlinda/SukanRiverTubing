@@ -1,0 +1,52 @@
+import React from 'react';
+import { CreditCard, Banknote } from 'lucide-react';
+
+export default function PaymentSection() {
+  return (
+    <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6">
+      <div className="mb-10 mx-auto max-w-2xl text-center">
+        <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#247844]">Cara Pembayaran</p>
+        <h2 className="text-2xl font-extrabold tracking-tight text-[#18251c] sm:text-3xl">
+          2 Pilihan Pembayaran
+        </h2>
+        <p className="mt-3 text-[#5d6a61]">
+          Pilih cara pembayaran yang paling nyaman untuk Anda.
+        </p>
+      </div>
+
+      <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2">
+        {/* Card 1: Pembayaran Lunas */}
+        <div className="bg-white text-[#18251c] flex flex-col gap-6 rounded-xl border border-[#dce4dd] py-6 shadow-sm transition-shadow hover:shadow-md">
+          <div className="p-7">
+            <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <CreditCard className="h-6 w-6" />
+            </span>
+            <h3 className="text-lg font-extrabold">Pembayaran Lunas</h3>
+            <p className="mt-2 text-sm leading-relaxed text-[#5d6a61]">
+              Bayar seluruh total reservasi sekarang melalui payment gateway. Praktis, tanpa sisa pembayaran.
+            </p>
+            <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
+              Contoh: total Rp175.000 → dibayar Rp175.000
+            </p>
+          </div>
+        </div>
+
+        {/* Card 2: Bayar di Tempat */}
+        <div className="bg-white text-[#18251c] flex flex-col gap-6 rounded-xl border border-[#dce4dd] py-6 shadow-sm transition-shadow hover:shadow-md">
+          <div className="p-7">
+            <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-100 text-orange-700">
+              <Banknote className="h-6 w-6" />
+            </span>
+            <h3 className="text-lg font-extrabold">Bayar di Tempat</h3>
+            <p className="mt-2 text-sm leading-relaxed text-[#5d6a61]">
+              Tanpa pembayaran online. Reservasi langsung terkonfirmasi dan pembayaran dilakukan di lokasi.
+            </p>
+            <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
+              Contoh: total Rp175.000 → dibayar saat hari H
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
