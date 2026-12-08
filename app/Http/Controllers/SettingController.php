@@ -25,8 +25,8 @@ class SettingController extends Controller
     {
         $settings = Setting::all()->pluck('value', 'key')->toArray();
 
-        $totalReservations = Reservation::where('reservation_status', '!=', 'BATAL')->count();
-        $totalParticipants = (int) Reservation::where('reservation_status', '!=', 'BATAL')->sum('participant_count');
+        $totalReservations = Reservation::whereNotIn('reservation_status', ['BATAL', 'KADALUARSA', 'GAGAL'])->count();
+        $totalParticipants = (int) Reservation::whereNotIn('reservation_status', ['BATAL', 'KADALUARSA', 'GAGAL'])->sum('participant_count');
         $activeSchedules = Schedule::where('date', '>=', now()->toDateString())
             ->where('status', '!=', 'TIDAK_AKTIF')
             ->count();

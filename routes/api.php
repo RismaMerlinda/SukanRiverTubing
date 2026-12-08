@@ -5,7 +5,9 @@ use App\Http\Controllers\ChangeRequestController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GroupingController;
 use App\Http\Controllers\GuideController;
+use App\Http\Controllers\MidtransController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\RealtimeController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SettingController;
@@ -23,7 +25,17 @@ Route::get('/settings', [SettingController::class, 'index']);
 Route::get('/public-summary', [SettingController::class, 'publicSummary']);
 Route::post('/reservations', [ReservationController::class, 'create']);
 Route::get('/reservations/check', [ReservationController::class, 'check']);
+Route::get('/reservations/{code}/ticket', [ReservationController::class, 'downloadTicket']);
+Route::post('/reservations/{code}/verify-payment', [MidtransController::class, 'verifyByReservationCode']);
 Route::post('/change-requests', [ReservationController::class, 'changeRequest']);
+
+// Midtrans Public Config & Webhook Notification
+Route::get('/payments/midtrans/config', [MidtransController::class, 'config']);
+Route::post('/payments/midtrans/notification', [MidtransController::class, 'notification']);
+
+// Real-Time SSE & Polling Fallback
+Route::get('/realtime/stream', [RealtimeController::class, 'stream']);
+Route::get('/realtime/events', [RealtimeController::class, 'events']);
 
 // Public admin login
 Route::post('/admin/login', [AuthController::class, 'login']);
@@ -45,8 +57,8 @@ Route::middleware('jwt.admin')->prefix('admin')->group(function () {
 
     // Schedules
     Route::get('/schedules', [ScheduleController::class, 'index']);
-Route::get('/schedules/calendar-summary', [ScheduleController::class, 'calendarSummary']);
-Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
+    Route::get('/schedules/calendar-summary', [ScheduleController::class, 'calendarSummary']);
+    Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
     Route::post('/schedules', [ScheduleController::class, 'store']);
     Route::put('/schedules/{id}', [ScheduleController::class, 'update']);
     Route::delete('/schedules/{id}', [ScheduleController::class, 'destroy']);
@@ -68,9 +80,12 @@ Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
     Route::get('/assignments/honors', [GuideController::class, 'honorList']);
     Route::patch('/assignments/{id}/honor-payment', [GuideController::class, 'updateHonorPayment']);
 
-    // Payments
+    // Payments, Midtrans Transactions, COD Verification & WhatsApp Retry
     Route::get('/payments', [PaymentController::class, 'index']);
+    Route::get('/transactions', [PaymentController::class, 'transactions']);
     Route::post('/payments/{id}/record', [PaymentController::class, 'record']);
+    Route::post('/payments/{id}/verify-cod', [PaymentController::class, 'verifyCod']);
+    Route::post('/notifications/{id}/retry', [PaymentController::class, 'retryNotification']);
 
     // Change Requests
     Route::get('/change-requests', [ChangeRequestController::class, 'index']);

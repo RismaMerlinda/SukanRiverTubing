@@ -2,35 +2,59 @@
 
 namespace App\Services;
 
+use App\Exceptions\MidtransGatewayException;
 use App\Models\Payment;
+use App\Models\PaymentHistory;
+use App\Models\PaymentTransaction;
 use App\Models\Reservation;
 use App\Models\Schedule;
 use App\Models\Setting;
+use App\Models\SlotHold;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 class ReservationService
 {
-    public function createReservation(array $data): Reservation
+    public function __construct(
+        protected SlotCapacityService $slotCapacity,
+        protected MidtransService $midtrans,
+        protected WhatsAppService $whatsApp,
+        protected RealtimeEventService $realtime
+    ) {}
+
+    /**
+     * Create a reservation with atomic DB locking & slot hold.
+     * Supports Online Payment (MIDTRANS / FULL_PAYMENT) and Bayar di Lokasi (ONSITE / COD).
+     */
+    public function createReservation(array $data): array
     {
-        return DB::transaction(function () use ($data) {
-            // Lock schedule to prevent concurrent overbooking
+        $rawMethod = strtoupper((string) ($data['payment_method'] ?? 'MIDTRANS'));
+        $isOnsite = in_array($rawMethod, ['ONSITE', 'COD'], true);
+        $paymentMethod = $isOnsite ? 'ONSITE' : 'MIDTRANS';
+
+        // Release any expired holds on this schedule before allocating slots
+        $this->slotCapacity->releaseExpiredHolds($data['schedule_id']);
+
+        $created = DB::transaction(function () use ($data, $paymentMethod, $isOnsite) {
+            // Lock schedule row to prevent concurrent overbooking
             $schedule = Schedule::where('id', $data['schedule_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $maxCapacity = min(7, (int) ($schedule->capacity ?: 7));
+            $maxCapacity = min(7, max(1, (int) ($schedule->capacity ?: 7)));
             $requestedCount = (int) $data['participant_count'];
 
             if ($requestedCount < 1 || $requestedCount > 7) {
                 throw new InvalidArgumentException('Jumlah peserta per sesi maksimal 7 orang.');
             }
 
-            // Lock and calculate currently booked participants
+            // Lock and calculate active booked + held participants
             $bookedCount = (int) Reservation::where('schedule_id', $schedule->id)
-                ->where('reservation_status', '!=', 'BATAL')
+                ->whereNotIn('reservation_status', SlotCapacityService::INACTIVE_RESERVATION_STATUSES)
+                ->where('late_payment_conflict', false)
                 ->lockForUpdate()
                 ->sum('participant_count');
 
@@ -42,10 +66,7 @@ class ReservationService
                 throw new InvalidArgumentException("Sisa slot sesi ini hanya tersedia {$remaining} orang. Anda tidak dapat memesan {$requestedCount} orang.");
             }
 
-            if (($bookedCount + $requestedCount) >= $maxCapacity) {
-                $schedule->update(['status' => 'PENUH']);
-            }
-
+            // Always recalculate price server-side from trusted settings (Rp 25.000/person)
             $pricePerPerson = (int) Setting::get('pricePerPerson', 25000);
             $totalPrice = $requestedCount * $pricePerPerson;
 
@@ -71,7 +92,6 @@ class ReservationService
                 }
             } while ($exists);
 
-            // Determine grouping status
             $groupingOption = $data['grouping_option'] ?? 'WAIT_GROUP';
             $groupingStatus = 'MENUNGGU_PENGELOMPOKAN';
             if ($groupingOption === 'COMPLETE' || $requestedCount >= 7) {
@@ -80,15 +100,9 @@ class ReservationService
                 $groupingStatus = 'SIAP_BERANGKAT';
             }
 
-            $paymentMethod = $data['payment_method'] ?? 'FULL_PAYMENT';
-            $amountPaid = 0;
-            $paymentStatus = 'UNPAID';
-
-            // If payment proof is provided or mock paid
-            if ($paymentMethod === 'ONSITE') {
-                $amountPaid = 0;
-                $paymentStatus = 'UNPAID';
-            }
+            $holdMinutes = (int) config('services.midtrans.hold_minutes', 15);
+            $holdExpiresAt = $isOnsite ? null : now()->addMinutes($holdMinutes);
+            $orderId = 'SRT-' . $todayCode . '-' . strtoupper(Str::random(6));
 
             $reservation = Reservation::create([
                 'id' => (string) Str::uuid(),
@@ -96,35 +110,138 @@ class ReservationService
                 'schedule_id' => $schedule->id,
                 'name' => $data['name'],
                 'phone' => $data['phone'],
+                'whatsapp_opt_in' => array_key_exists('whatsapp_opt_in', $data) ? (bool) $data['whatsapp_opt_in'] : true,
                 'email' => $data['email'] ?? null,
                 'participant_count' => $requestedCount,
                 'payment_participant_count' => $requestedCount,
                 'grouping_option' => $groupingOption,
                 'reservation_status' => 'MENUNGGU_PEMBAYARAN',
+                'hold_expires_at' => $holdExpiresAt,
                 'grouping_status' => $groupingStatus,
                 'total_price' => $totalPrice,
             ]);
 
-            Payment::create([
+            $payment = Payment::create([
                 'id' => (string) Str::uuid(),
                 'reservation_id' => $reservation->id,
+                'order_id' => $orderId,
                 'payment_method' => $paymentMethod,
                 'total_amount' => $totalPrice,
-                'amount_paid' => $amountPaid,
-                'remaining_amount' => $totalPrice - $amountPaid,
-                'payment_status' => $paymentStatus,
-                'transaction_code' => 'TRX-' . strtoupper(Str::random(8)),
+                'amount_paid' => 0,
+                'remaining_amount' => $totalPrice,
+                'payment_status' => $isOnsite ? 'UNPAID' : 'PENDING',
+                'transaction_code' => $orderId,
+                'expired_at' => $holdExpiresAt,
             ]);
 
-            return $reservation->load(['schedule', 'payment']);
+            $transaction = PaymentTransaction::create([
+                'id' => (string) Str::uuid(),
+                'reservation_id' => $reservation->id,
+                'order_id' => $orderId,
+                'payment_method' => $paymentMethod,
+                'gross_amount' => $totalPrice,
+                'payment_status' => $isOnsite ? 'UNPAID' : 'PENDING',
+                'transaction_status' => $isOnsite ? 'cod_pending' : 'pending',
+                'expired_at' => $holdExpiresAt,
+            ]);
+
+            SlotHold::create([
+                'id' => (string) Str::uuid(),
+                'schedule_id' => $schedule->id,
+                'reservation_id' => $reservation->id,
+                'participant_count' => $requestedCount,
+                'status' => 'HELD',
+                'expires_at' => $holdExpiresAt,
+            ]);
+
+            if (($bookedCount + $requestedCount) >= $maxCapacity) {
+                $schedule->update(['status' => 'PENUH']);
+            }
+
+            return [
+                'reservation' => $reservation,
+                'payment' => $payment,
+                'transaction' => $transaction,
+                'schedule' => $schedule,
+            ];
         });
+
+        /** @var Reservation $reservation */
+        $reservation = $created['reservation'];
+        /** @var PaymentTransaction $transaction */
+        $transaction = $created['transaction'];
+        /** @var Schedule $schedule */
+        $schedule = $created['schedule'];
+
+        $snapData = null;
+
+        if (!$isOnsite) {
+            try {
+                $snapData = $this->midtrans->createSnapTransaction($reservation, $transaction);
+            } catch (Throwable $e) {
+                // Release held slot cleanly if Snap token generation failed so slot is not leaked
+                DB::transaction(function () use ($reservation, $transaction, $schedule) {
+                    $reservation->update(['reservation_status' => 'GAGAL']);
+                    $transaction->update(['payment_status' => 'FAILED', 'transaction_status' => 'snap_error']);
+                    Payment::where('reservation_id', $reservation->id)->update(['payment_status' => 'FAILED']);
+                    SlotHold::where('reservation_id', $reservation->id)->update([
+                        'status' => 'RELEASED',
+                        'released_at' => now(),
+                    ]);
+                    $lockedSchedule = Schedule::where('id', $schedule->id)->lockForUpdate()->first();
+                    if ($lockedSchedule) {
+                        $this->slotCapacity->syncScheduleStatus($lockedSchedule);
+                    }
+                });
+
+                if ($e instanceof MidtransGatewayException) {
+                    throw $e;
+                }
+
+                throw new InvalidArgumentException($e->getMessage());
+            }
+        } else {
+            // Send dedicated COD WhatsApp confirmation (non-blocking)
+            $this->whatsApp->sendCodConfirmation($reservation);
+        }
+
+        $reservation->load(['schedule', 'payment', 'latestTransaction', 'slotHold', 'notificationLogs']);
+
+        $this->realtime->emit('payment.updated', [
+            'reservation_id' => $reservation->id,
+            'reservation_code' => $reservation->reservation_code,
+            'payment_status' => $reservation->payment?->payment_status,
+            'schedule_id' => $schedule->id,
+        ], $schedule->id, $reservation->id);
+
+        $freshSchedule = Schedule::find($schedule->id);
+        if ($freshSchedule) {
+            $this->realtime->emitScheduleCapacity($freshSchedule, $this->slotCapacity->getScheduleMetrics($freshSchedule));
+        }
+
+        return [
+            'reservation' => $reservation,
+            'snap_token' => $snapData['token'] ?? null,
+            'snap_redirect_url' => $snapData['redirect_url'] ?? null,
+            'order_id' => $transaction->order_id,
+        ];
     }
 
     public function checkReservation(string $query): Collection
     {
+        $this->slotCapacity->releaseExpiredHolds();
+
         $cleanQuery = trim($query);
 
-        return Reservation::with(['schedule', 'payment.histories', 'groupMember.group', 'changeRequests'])
+        return Reservation::with([
+            'schedule',
+            'payment.histories',
+            'latestTransaction',
+            'slotHold',
+            'notificationLogs',
+            'groupMember.group',
+            'changeRequests',
+        ])
             ->where(function ($q) use ($cleanQuery) {
                 $q->where('reservation_code', 'LIKE', "%{$cleanQuery}%")
                   ->orWhere('phone', 'LIKE', "%{$cleanQuery}%")
@@ -136,8 +253,16 @@ class ReservationService
 
     public function listReservations(array $filters = []): array
     {
-        $query = Reservation::with(['schedule', 'payment', 'groupMember.group'])
-            ->orderBy('created_at', 'desc');
+        $this->slotCapacity->releaseExpiredHolds();
+
+        $query = Reservation::with([
+            'schedule',
+            'payment',
+            'latestTransaction',
+            'slotHold',
+            'notificationLogs',
+            'groupMember.group',
+        ])->orderBy('created_at', 'desc');
 
         if (!empty($filters['status'])) {
             $query->where('reservation_status', $filters['status']);
@@ -171,14 +296,42 @@ class ReservationService
 
     public function updateStatus(string $id, string $status, ?int $actualParticipants = null): Reservation
     {
-        $reservation = Reservation::findOrFail($id);
-        $reservation->reservation_status = $status;
-        if ($actualParticipants !== null) {
-            $reservation->actual_participant_count = $actualParticipants;
-        }
-        $reservation->save();
+        $reservation = DB::transaction(function () use ($id, $status, $actualParticipants) {
+            $reservation = Reservation::where('id', $id)->lockForUpdate()->firstOrFail();
+            $reservation->reservation_status = $status;
+            if ($status === 'TERKONFIRMASI' && !$reservation->confirmed_at) {
+                $reservation->confirmed_at = now();
+            }
+            if ($actualParticipants !== null) {
+                $reservation->actual_participant_count = $actualParticipants;
+            }
+            $reservation->save();
 
-        return $reservation->load(['schedule', 'payment']);
+            $hold = SlotHold::where('reservation_id', $reservation->id)->lockForUpdate()->first();
+            if ($hold) {
+                if (in_array($status, ['TERKONFIRMASI', 'SELESAI'], true)) {
+                    $hold->status = 'CONFIRMED';
+                } elseif (in_array($status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
+                    $hold->status = 'RELEASED';
+                    $hold->released_at = now();
+                }
+                $hold->save();
+            }
+
+            $schedule = Schedule::where('id', $reservation->schedule_id)->lockForUpdate()->first();
+            if ($schedule) {
+                $this->slotCapacity->syncScheduleStatus($schedule);
+            }
+
+            return $reservation;
+        });
+
+        $schedule = Schedule::find($reservation->schedule_id);
+        if ($schedule) {
+            $this->realtime->emitScheduleCapacity($schedule, $this->slotCapacity->getScheduleMetrics($schedule));
+        }
+
+        return $reservation->load(['schedule', 'payment', 'latestTransaction', 'slotHold', 'notificationLogs']);
     }
 
     public function updateGroupingStatus(string $id, string $groupingStatus): Reservation

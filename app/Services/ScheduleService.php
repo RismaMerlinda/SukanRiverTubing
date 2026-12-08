@@ -4,13 +4,19 @@ namespace App\Services;
 
 use App\Models\Reservation;
 use App\Models\Schedule;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 class ScheduleService
 {
+    public function __construct(
+        protected SlotCapacityService $slotCapacity,
+        protected RealtimeEventService $realtime
+    ) {}
+
     public function getActiveSchedules(?string $date = null, ?string $month = null): array
     {
+        $this->slotCapacity->releaseExpiredHolds();
+
         $query = Schedule::query();
 
         if ($date) {
@@ -24,39 +30,13 @@ class ScheduleService
 
         $schedules = $query->orderBy('date')->orderBy('time')->get();
 
-        return $schedules->map(function (Schedule $schedule) {
-            $booked = Reservation::where('schedule_id', $schedule->id)
-                ->where('reservation_status', '!=', 'BATAL')
-                ->sum('participant_count');
-
-            $capacity = (int) ($schedule->capacity ?: 7);
-            $available = max(0, $capacity - (int) $booked);
-            $percentage = $capacity > 0 ? (int) round(($booked / $capacity) * 100) : 0;
-
-            $availability = ($schedule->status === 'PENUH' || $available <= 0)
-                ? 'PENUH'
-                : ($available <= 2 || $percentage >= 70 ? 'HAMPIR_PENUH' : 'TERSEDIA');
-
-            return [
-                'id' => $schedule->id,
-                'schedule_id' => $schedule->id,
-                'date' => $schedule->date,
-                'time' => substr($schedule->time, 0, 5),
-                'capacity' => $capacity,
-                'currentParticipants' => (int) $booked,
-                'booked' => (int) $booked,
-                'remaining' => (int) $available,
-                'available' => (int) $available,
-                'percentage' => $percentage,
-                'status' => $schedule->status,
-                'availability' => $availability,
-                'is_full' => $available <= 0,
-            ];
-        })->toArray();
+        return $schedules->map(fn (Schedule $schedule) => $this->slotCapacity->getScheduleMetrics($schedule))->toArray();
     }
 
     public function getCalendarSummary(?string $month = null): array
     {
+        $this->slotCapacity->releaseExpiredHolds();
+
         $month = $month ?: now()->format('Y-m');
         $schedules = Schedule::where('date', 'LIKE', "{$month}-%")
             ->orderBy('date')
@@ -80,15 +60,14 @@ class ScheduleService
                 ];
             }
 
-            $booked = (int) Reservation::where('schedule_id', $schedule->id)
-                ->where('reservation_status', '!=', 'BATAL')
-                ->sum('participant_count');
-
-            $remaining = max(0, $schedule->capacity - $booked);
-            $isFull = $schedule->status === 'PENUH' || $remaining <= 0;
+            $metrics = $this->slotCapacity->getScheduleMetrics($schedule);
+            $booked = $metrics['booked'];
+            $remaining = $metrics['remaining'];
+            $capacity = $metrics['capacity'];
+            $isFull = $metrics['is_full'];
 
             $grouped[$date]['schedule_count']++;
-            $grouped[$date]['total_capacity'] += $schedule->capacity;
+            $grouped[$date]['total_capacity'] += $capacity;
             $grouped[$date]['total_booked'] += $booked;
             $grouped[$date]['total_remaining'] += $remaining;
 
@@ -99,7 +78,6 @@ class ScheduleService
             }
         }
 
-        // Determine aggregated status for each date
         foreach ($grouped as $date => &$info) {
             $count = $info['schedule_count'];
             $full = $info['full_sessions'];
@@ -122,55 +100,41 @@ class ScheduleService
 
     public function getScheduleDetail(string $id): ?array
     {
+        $this->slotCapacity->releaseExpiredHolds($id);
+
         $schedule = Schedule::find($id);
         if (!$schedule) {
             return null;
         }
 
-        $booked = Reservation::where('schedule_id', $schedule->id)
-            ->where('reservation_status', '!=', 'BATAL')
-            ->sum('participant_count');
-
-        $capacity = (int) ($schedule->capacity ?: 7);
-        $available = max(0, $capacity - (int) $booked);
-        $percentage = $capacity > 0 ? (int) round(($booked / $capacity) * 100) : 0;
-
-        $availability = ($schedule->status === 'PENUH' || $available <= 0)
-            ? 'PENUH'
-            : ($available <= 2 || $percentage >= 70 ? 'HAMPIR_PENUH' : 'TERSEDIA');
-
-        return [
-            'id' => $schedule->id,
-            'schedule_id' => $schedule->id,
-            'date' => $schedule->date,
-            'time' => substr($schedule->time, 0, 5),
-            'capacity' => $capacity,
-            'currentParticipants' => (int) $booked,
-            'booked' => (int) $booked,
-            'remaining' => (int) $available,
-            'available' => (int) $available,
-            'percentage' => $percentage,
-            'status' => $schedule->status,
-            'availability' => $availability,
-            'is_full' => $available <= 0,
-        ];
+        return $this->slotCapacity->getScheduleMetrics($schedule);
     }
 
     public function createSchedule(array $data): Schedule
     {
-        return Schedule::create([
+        $schedule = Schedule::create([
             'id' => (string) Str::uuid(),
             'date' => $data['date'],
             'time' => $data['time'],
-            'capacity' => $data['capacity'] ?? 7,
+            'capacity' => min(7, max(1, (int) ($data['capacity'] ?? 7))),
             'status' => $data['status'] ?? 'AKTIF',
         ]);
+
+        $this->realtime->emitScheduleCapacity($schedule, $this->slotCapacity->getScheduleMetrics($schedule));
+
+        return $schedule;
     }
 
     public function updateSchedule(string $id, array $data): Schedule
     {
         $schedule = Schedule::findOrFail($id);
+        if (isset($data['capacity'])) {
+            $data['capacity'] = min(7, max(1, (int) $data['capacity']));
+        }
         $schedule->update($data);
+
+        $this->realtime->emitScheduleCapacity($schedule, $this->slotCapacity->getScheduleMetrics($schedule));
+
         return $schedule;
     }
 
