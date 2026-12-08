@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { PublicService } from '../services/api';
+import { useRealtime } from '../contexts/RealtimeContext';
 
 import ScheduleHeader from '../components/schedule/ScheduleHeader';
 import MonthlyCalendar from '../components/schedule/MonthlyCalendar';
@@ -19,23 +20,19 @@ export default function SchedulePage({ onOpenBooking }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [todayStr, setTodayStr] = useState(() => new Date().toISOString().split('T')[0]);
 
-  // Selected date state
   const [selectedDate, setSelectedDate] = useState(() => {
     return searchParams.get('date') || new Date().toISOString().split('T')[0];
   });
 
-  // Current calendar month view (YYYY-MM)
   const [viewedMonth, setViewedMonth] = useState(() => {
     return selectedDate ? selectedDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
   });
 
-  // Active filter tab: 'ALL' | 'TERSEDIA' | 'HAMPIR_PENUH' | 'PENUH'
   const [activeFilter, setActiveFilter] = useState('ALL');
 
-  // Load all schedules on mount
-  const loadSchedules = useCallback(async () => {
+  const loadSchedules = useCallback(async (silent = false) => {
     try {
-      setLoadingSchedules(true);
+      if (!silent) setLoadingSchedules(true);
       setErrorMsg('');
       const res = await PublicService.getSchedules();
       if (res.data?.success) {
@@ -43,21 +40,20 @@ export default function SchedulePage({ onOpenBooking }) {
         setSchedules(rawList);
         if (res.data.today) {
           setTodayStr(res.data.today);
-          if (!searchParams.get('date')) {
+          if (!searchParams.get('date') && !silent) {
             setSelectedDate(res.data.today);
           }
         }
       } else {
-        setErrorMsg('Gagal memuat jadwal keberangkatan.');
+        if (!silent) setErrorMsg('Gagal memuat jadwal keberangkatan.');
       }
     } catch {
-      setErrorMsg('Terjadi kendala saat menghubungi server. Silakan coba kembali.');
+      if (!silent) setErrorMsg('Terjadi kendala saat menghubungi server. Silakan coba kembali.');
     } finally {
-      setLoadingSchedules(false);
+      if (!silent) setLoadingSchedules(false);
     }
   }, [searchParams]);
 
-  // Load monthly calendar summary
   const loadCalendarSummary = useCallback(async (monthStr) => {
     try {
       const res = await PublicService.getCalendarSummary(monthStr);
@@ -68,6 +64,23 @@ export default function SchedulePage({ onOpenBooking }) {
       // Non-critical fallback
     }
   }, []);
+
+  // Subscribe to realtime capacity & reservation events (no window.location.reload!)
+  const { status: realtimeStatus } = useRealtime(
+    ['schedule.capacity.updated', 'payment.updated', 'reservation.confirmed', 'reservation.expired'],
+    (eventName, payload) => {
+      if (eventName === 'schedule.capacity.updated' && payload?.schedule?.id) {
+        setSchedules((prev) =>
+          prev.map((s) => (s.id === payload.schedule.id ? { ...s, ...payload.schedule } : s))
+        );
+      } else {
+        loadSchedules(true);
+      }
+      if (viewedMonth) {
+        loadCalendarSummary(viewedMonth);
+      }
+    }
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -80,7 +93,6 @@ export default function SchedulePage({ onOpenBooking }) {
     }
   }, [viewedMonth, loadCalendarSummary]);
 
-  // Handle date selection
   const handleSelectDate = (newDate) => {
     setSelectedDate(newDate);
     setSearchParams({ date: newDate }, { replace: true });
@@ -90,16 +102,14 @@ export default function SchedulePage({ onOpenBooking }) {
     }
   };
 
-  // Schedules for currently selected date
   const dateSchedules = useMemo(() => {
     return schedules.filter((s) => s.date === selectedDate);
   }, [schedules, selectedDate]);
 
-  // Filtered schedules according to active tab
   const filteredSchedules = useMemo(() => {
     if (activeFilter === 'ALL') return dateSchedules;
     return dateSchedules.filter((s) => {
-      const avail = s.availability || (s.remaining <= 0 ? 'PENUH' : s.remaining <= 10 ? 'HAMPIR_PENUH' : 'TERSEDIA');
+      const avail = s.availability || (s.remaining <= 0 ? 'PENUH' : s.remaining <= 2 ? 'HAMPIR_PENUH' : 'TERSEDIA');
       return avail === activeFilter;
     });
   }, [dateSchedules, activeFilter]);
@@ -114,7 +124,6 @@ export default function SchedulePage({ onOpenBooking }) {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:py-10 sm:px-6">
-      {/* 1. Header Ringkas & Terfokus */}
       <ScheduleHeader
         selectedDate={selectedDate}
         sessionsCount={dateSchedules.length}
@@ -122,7 +131,6 @@ export default function SchedulePage({ onOpenBooking }) {
         todayStr={todayStr}
       />
 
-      {/* Error notification */}
       {errorMsg && (
         <div className="mb-6 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs sm:text-sm text-rose-800">
           <div className="flex items-center gap-2">
@@ -131,7 +139,7 @@ export default function SchedulePage({ onOpenBooking }) {
           </div>
           <button
             type="button"
-            onClick={loadSchedules}
+            onClick={() => loadSchedules(false)}
             className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
           >
             <RefreshCw className="h-3 w-3" />
@@ -140,9 +148,7 @@ export default function SchedulePage({ onOpenBooking }) {
         </div>
       )}
 
-      {/* 2. Main Layout (Kalender di Kiri, Daftar Jadwal di Kanan) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Kolom Kiri: Kalender Bulanan & Accordion Ketentuan */}
         <div className="lg:col-span-5 space-y-4">
           <MonthlyCalendar
             selectedDate={selectedDate}
@@ -155,19 +161,37 @@ export default function SchedulePage({ onOpenBooking }) {
           <ScheduleAccordionInfo capacity={currentCapacity} />
         </div>
 
-        {/* Kolom Kanan: Filter & Kartu Jadwal */}
         <div className="lg:col-span-7 space-y-4">
-          {/* Segmented Filter */}
-          {dateSchedules.length > 0 && (
-            <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {dateSchedules.length > 0 && (
               <ScheduleFilterTabs
                 activeFilter={activeFilter}
                 onChangeFilter={setActiveFilter}
               />
-            </div>
-          )}
+            )}
+            <span
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5d6a61] ml-auto"
+              data-realtime-status={realtimeStatus}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  realtimeStatus === 'connected'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : realtimeStatus === 'polling'
+                    ? 'bg-sky-500'
+                    : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+              <span>
+                {realtimeStatus === 'connected'
+                  ? 'Update Realtime Aktif'
+                  : realtimeStatus === 'polling'
+                  ? 'Sinkronisasi Otomatis'
+                  : 'Menghubungkan Ulang...'}
+              </span>
+            </span>
+          </div>
 
-          {/* Schedule List / Loading / Empty State */}
           {loadingSchedules ? (
             <ScheduleSkeleton />
           ) : filteredSchedules.length === 0 ? (

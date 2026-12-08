@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth, isAdminRole } from './contexts/AuthContext';
+import { RealtimeProvider } from './contexts/RealtimeContext';
 
 // Layouts
 import PublicLayout from './layouts/PublicLayout';
@@ -46,7 +47,8 @@ function ProtectedRoute({ children }) {
 export default function App() {
   return (
     <AuthProvider>
-      <HashRouter>
+      <RealtimeProvider>
+        <HashRouter>
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<PublicLayout><LandingPage /></PublicLayout>} />
@@ -158,7 +160,8 @@ export default function App() {
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </HashRouter>
+        </HashRouter>
+      </RealtimeProvider>
     </AuthProvider>
   );
 }

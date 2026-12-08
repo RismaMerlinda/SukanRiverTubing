@@ -19,34 +19,34 @@ export default function PaymentSection({ settings }) {
       </div>
 
       <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2">
-        {/* Card 1: Pembayaran Lunas */}
+        {/* Card 1: Pembayaran Digital */}
         <div className="bg-white text-[#18251c] flex flex-col gap-6 rounded-xl border border-[#dce4dd] py-6 shadow-sm transition-shadow hover:shadow-md">
           <div className="p-7">
             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
               <CreditCard className="h-6 w-6" />
             </span>
-            <h3 className="text-lg font-extrabold">Pembayaran Lunas</h3>
+            <h3 className="text-lg font-extrabold">Pembayaran Digital</h3>
             <p className="mt-2 text-sm leading-relaxed text-[#5d6a61]">
-              Bayar seluruh total reservasi melalui transfer bank {settings?.bankName || 'BCA'}. Praktis, tanpa sisa pembayaran.
+              QRIS, Virtual Account, dan E-Wallet. Verifikasi otomatis dan e-tiket langsung terbit.
             </p>
             <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
-              Contoh: total {sampleTotal} → dibayar {sampleTotal}
+              Contoh: {idealGroupSize} peserta × Rp{pricePerPerson.toLocaleString('id-ID')} = {sampleTotal} (Lunas Otomatis)
             </p>
           </div>
         </div>
 
-        {/* Card 2: Bayar di Tempat */}
+        {/* Card 2: Bayar di Lokasi */}
         <div className="bg-white text-[#18251c] flex flex-col gap-6 rounded-xl border border-[#dce4dd] py-6 shadow-sm transition-shadow hover:shadow-md">
           <div className="p-7">
             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-100 text-orange-700">
               <Banknote className="h-6 w-6" />
             </span>
-            <h3 className="text-lg font-extrabold">Bayar di Tempat</h3>
+            <h3 className="text-lg font-extrabold">Bayar di Lokasi</h3>
             <p className="mt-2 text-sm leading-relaxed text-[#5d6a61]">
-              Tanpa pembayaran online. Reservasi langsung terkonfirmasi dan pembayaran dilakukan di lokasi.
+              Pembayaran tunai saat tiba di lokasi. Slot langsung dialokasikan tanpa pembayaran online di awal.
             </p>
             <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
-              Contoh: total {sampleTotal} → dibayar saat hari H
+              Contoh: total {sampleTotal} → dibayar di kasir saat kedatangan
             </p>
           </div>
         </div>

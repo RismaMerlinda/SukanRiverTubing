@@ -1,31 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { PublicService } from '../../services/api';
+import { useRealtime } from '../../contexts/RealtimeContext';
 
 export default function ScheduleSection({ onOpenBooking }) {
   const navigate = useNavigate();
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadNearest();
-  }, []);
-
-  const loadNearest = async () => {
+  const loadNearest = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await PublicService.getSchedules();
       if (res.data?.success) {
-        // Take first 4 upcoming active schedules
         setSchedules(res.data.data.slice(0, 4));
       }
     } catch {
       // fallback
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadNearest();
+  }, [loadNearest]);
+
+  useRealtime(
+    ['schedule.capacity.updated', 'payment.updated', 'reservation.confirmed', 'reservation.expired'],
+    (eventName, payload) => {
+      if (eventName === 'schedule.capacity.updated' && payload?.schedule?.id) {
+        setSchedules((prev) =>
+          prev.map((s) => (s.id === payload.schedule.id ? { ...s, ...payload.schedule } : s))
+        );
+      } else {
+        loadNearest(true);
+      }
+    }
+  );
 
   const formatDateShort = (dateStr) => {
     if (!dateStr) return '';
@@ -99,7 +112,7 @@ export default function ScheduleSection({ onOpenBooking }) {
                     </div>
                     <div className="w-full bg-white/20 h-1.5 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${
+                        className={`h-full rounded-full transition-all duration-500 ${
                           isFull ? 'bg-red-400' : isAlmostFull ? 'bg-amber-400' : 'bg-emerald-400'
                         }`}
                         style={{ width: `${percent}%` }}
@@ -109,7 +122,7 @@ export default function ScheduleSection({ onOpenBooking }) {
 
                   <div className="mt-3 flex items-center justify-between">
                     <span className="text-xs font-medium text-emerald-100/70">
-                      {remaining} slot tersisa
+                      {isFull ? 'Slot habis' : `${remaining} slot tersisa`}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${

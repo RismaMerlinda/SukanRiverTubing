@@ -39,9 +39,13 @@ export const PublicService = {
   getCalendarSummary: (month) => api.get('/schedules/calendar-summary', { params: { month } }),
   getSettings: () => api.get('/settings'),
   getPublicSummary: () => api.get('/public-summary'),
+  getMidtransConfig: () => api.get('/payments/midtrans/config'),
   createReservation: (data) => api.post('/reservations', data),
+  verifyPayment: (code) => api.post(`/reservations/${encodeURIComponent(code)}/verify-payment`),
   checkReservation: (query) => api.get('/reservations/check', { params: { query } }),
   submitChangeRequest: (data) => api.post('/change-requests', data),
+  getRealtimeEvents: (since = 0) => api.get('/realtime/events', { params: { since } }),
+  getTicketUrl: (code) => `/api/reservations/${encodeURIComponent(code)}/ticket`,
 };
 
 export const AdminService = {
@@ -81,9 +85,12 @@ export const AdminService = {
   getGuideHonors: () => api.get('/admin/assignments/honors'),
   updateHonorPayment: (id, paymentStatus) => api.patch(`/admin/assignments/${id}/honor-payment`, { payment_status: paymentStatus }),
 
-  // Payments
+  // Payments & Transactions
   getPayments: (params) => api.get('/admin/payments', { params }),
+  getTransactions: (params) => api.get('/admin/transactions', { params }),
   recordPayment: (id, data) => api.post(`/admin/payments/${id}/record`, data),
+  verifyCodPayment: (id, note) => api.post(`/admin/payments/${id}/verify-cod`, { note }),
+  retryNotification: (id) => api.post(`/admin/notifications/${id}/retry`),
 
   // Change requests
   getChangeRequests: () => api.get('/admin/change-requests'),

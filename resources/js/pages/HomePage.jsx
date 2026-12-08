@@ -140,7 +140,7 @@ export default function HomePage({ onOpenBooking }) {
                   <div className="text-xs text-[#5d6a61] mt-0.5">Rating Wisatawan</div>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-extrabold text-[#18251c]">60 Slot</div>
+                  <div className="text-xl sm:text-2xl font-extrabold text-[#18251c]">7 Slot</div>
                   <div className="text-xs text-[#5d6a61] mt-0.5">Kapasitas / Sesi</div>
                 </div>
               </div>
@@ -290,7 +290,7 @@ export default function HomePage({ onOpenBooking }) {
             {
               step: '03',
               title: 'Pilih Metode Pembayaran',
-              desc: 'Bisa transfer lunas (BCA / QRIS) atau bayar langsung di kasir registrasi saat tiba di lokasi.',
+              desc: 'Tersedia Pembayaran Digital (QRIS, Virtual Account, E-Wallet) atau Bayar di Lokasi saat tiba.',
             },
             {
               step: '04',
