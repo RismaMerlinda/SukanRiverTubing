@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminService } from '../../services/api';
+import { useRealtime } from '../../contexts/RealtimeContext';
 import {
   CalendarCheck,
   Users,
-  CreditCard,
   Coins,
-  Compass,
   AlertCircle,
   Clock,
   ArrowRight,
   CheckCircle2,
-  Users2
+  XCircle,
+  Banknote,
+  MessageSquare,
 } from 'lucide-react';
 
 export default function AdminDashboardPage() {
@@ -19,25 +20,32 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
-  useEffect(() => {
-    loadStats();
-  }, []);
-
-  const loadStats = async () => {
+  const loadStats = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await AdminService.getStats();
       if (res.data?.success) {
         setStats(res.data.data);
-      } else {
+      } else if (!silent) {
         setErrorMsg('Gagal memuat ringkasan data.');
       }
     } catch {
-      setErrorMsg('Terjadi kesalahan saat memuat data statistik.');
+      if (!silent) setErrorMsg('Terjadi kesalahan saat memuat data statistik.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
+
+  const { status: realtimeStatus } = useRealtime(
+    ['payment.updated', 'reservation.confirmed', 'reservation.expired', 'schedule.capacity.updated'],
+    () => {
+      loadStats(true);
+    }
+  );
 
   if (loading) {
     return (
@@ -66,58 +74,87 @@ export default function AdminDashboardPage() {
       bg: 'bg-[#e5f2ea]',
     },
     {
-      title: 'Total Peserta',
-      value: `${stats?.total_participants || 0} org`,
-      sub: `${stats?.today_participants || 0} peserta hari ini`,
-      icon: Users,
+      title: 'Pendapatan Lunas',
+      value: `Rp ${Number(stats?.total_revenue || 0).toLocaleString('id-ID')}`,
+      sub: `Bulan ini: Rp ${Number(stats?.this_month_revenue || 0).toLocaleString('id-ID')}`,
+      icon: Coins,
+      color: 'text-emerald-700',
+      bg: 'bg-emerald-50',
+    },
+    {
+      title: 'Pembayaran Online Sukses',
+      value: stats?.paid_online_count || 0,
+      sub: `${stats?.pending_payments || 0} pending / menunggu`,
+      icon: CheckCircle2,
       color: 'text-blue-600',
       bg: 'bg-blue-50',
     },
     {
-      title: 'Terkonfirmasi',
-      value: stats?.confirmed_reservations || 0,
-      sub: `${stats?.pending_payments || 0} menunggu bayar`,
-      icon: CheckCircle2,
-      color: 'text-emerald-600',
-      bg: 'bg-emerald-50',
+      title: 'Pembayaran Gagal / Expired',
+      value: stats?.failed_payments_count || 0,
+      sub: `${stats?.late_conflict_count || 0} konflik bayar terlambat`,
+      icon: XCircle,
+      color: 'text-rose-600',
+      bg: 'bg-rose-50',
     },
     {
-      title: 'Pendapatan Diterima',
-      value: `Rp ${Number(stats?.total_revenue || 0).toLocaleString('id-ID')}`,
-      sub: `Bulan ini: Rp ${Number(stats?.this_month_revenue || 0).toLocaleString('id-ID')}`,
-      icon: Coins,
+      title: 'Reservasi COD (Onsite)',
+      value: stats?.cod_reservations_count || 0,
+      sub: `${stats?.confirmed_reservations || 0} total terkonfirmasi`,
+      icon: Banknote,
       color: 'text-amber-600',
       bg: 'bg-amber-50',
     },
     {
-      title: 'Kloter / Grup Aktif',
-      value: stats?.active_groups || 0,
-      sub: 'Sedang berjalan di sungai',
-      icon: Users2,
-      color: 'text-indigo-600',
-      bg: 'bg-indigo-50',
-    },
-    {
-      title: 'Pemandu Tersedia',
-      value: `${stats?.available_guides || 0} / ${stats?.total_guides || 0}`,
-      sub: 'Siap mendampingi kloter',
-      icon: Compass,
+      title: 'Notifikasi WhatsApp',
+      value: `${(stats?.whatsapp_sent_count || 0) + (stats?.whatsapp_mock_count || 0)} Terkirim`,
+      sub: `Mode: ${stats?.whatsapp_mode === 'cloud' ? 'Cloud API Live' : 'Simulasi'} · ${stats?.whatsapp_failed_count || 0} gagal`,
+      icon: MessageSquare,
       color: 'text-teal-600',
       bg: 'bg-teal-50',
     },
   ];
+
+  const getWaBadge = (logs) => {
+    if (!logs || logs.length === 0) {
+      return <span className="px-2 py-0.5 rounded text-[10px] bg-gray-100 text-gray-600">Belum Ada</span>;
+    }
+    const latest = logs[logs.length - 1];
+    if (latest.delivery_status === 'SENT') {
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">Terkirim (API)</span>;
+    }
+    if (latest.delivery_status === 'MOCK_SENT') {
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">Simulasi (Mock)</span>;
+    }
+    if (latest.delivery_status === 'FAILED') {
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-100 text-rose-800">Gagal</span>;
+    }
+    return <span className="px-2 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800">{latest.delivery_status}</span>;
+  };
 
   return (
     <div className="space-y-8">
       {/* Page Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold text-[#18251c]">Dashboard Ringkasan Operasional</h2>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-2xl font-extrabold text-[#18251c]">Dashboard Ringkasan Operasional</h2>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#e5f2ea] px-2.5 py-0.5 text-[10px] font-bold text-[#247844]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#247844] animate-pulse" />
+              {realtimeStatus === 'connected' ? 'Realtime' : 'Auto-Sync'}
+            </span>
+          </div>
           <p className="text-sm text-[#5d6a61] mt-0.5">
-            Statistik terkini reservasi, peserta, grup, dan pemandu Sukan River Tubing
+            Statistik pembayaran Midtrans, COD, kapasitas sesi, dan notifikasi WhatsApp Sukan River Tubing
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link
+            to="/admin/pembayaran"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#247844] bg-white px-3.5 py-2 text-xs font-semibold text-[#247844] hover:bg-[#e5f2ea] transition-all"
+          >
+            <span>Kelola Pembayaran &amp; COD</span>
+          </Link>
           <Link
             to="/admin/reservasi"
             className="inline-flex items-center gap-2 rounded-xl bg-[#247844] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1e663a] transition-all"
@@ -147,6 +184,24 @@ export default function AdminDashboardPage() {
         })}
       </div>
 
+      {/* Late Payment Conflict Alert */}
+      {(stats?.late_conflict_count || 0) > 0 && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            <div className="text-xs text-rose-900">
+              <strong>{stats.late_conflict_count} Pembayaran Terlambat (Setelah Hold Kedaluwarsa)</strong> memerlukan penyesuaian jadwal atau refund oleh admin.
+            </div>
+          </div>
+          <Link
+            to="/admin/reservasi"
+            className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 shrink-0"
+          >
+            Tangani Konflik
+          </Link>
+        </div>
+      )}
+
       {/* Pending Change Requests Alert Banner */}
       {(stats?.pending_change_requests || 0) > 0 && (
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4">
@@ -169,8 +224,8 @@ export default function AdminDashboardPage() {
       <div className="rounded-2xl border border-[#dce4dd] bg-white p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-[#18251c]">Sesi Keberangkatan Hari Ini</h3>
-            <p className="text-xs text-[#5d6a61]">Kapasitas tetap 7 orang per sesi sesuai standar river tubing</p>
+            <h3 className="text-sm font-bold text-[#18251c]">Sesi Keberangkatan Hari Ini (Realtime)</h3>
+            <p className="text-xs text-[#5d6a61]">Kapasitas maksimal 7 orang per sesi (termasuk slot yang sedang ditahan pembayaran)</p>
           </div>
           <Link
             to="/admin/jadwal"
@@ -186,13 +241,13 @@ export default function AdminDashboardPage() {
           ) : (
             stats.today_schedules.map((sess) => {
               const badgeStyle =
-                sess.status === 'PENUH'
+                sess.status === 'PENUH' || sess.availability === 'PENUH'
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
-                  : sess.status === 'HAMPIR_PENUH'
+                  : sess.availability === 'HAMPIR_PENUH'
                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200';
               const badgeLabel =
-                sess.status === 'PENUH' ? 'Penuh' : sess.status === 'HAMPIR_PENUH' ? 'Hampir Penuh' : 'Tersedia';
+                sess.availability === 'PENUH' ? 'Penuh' : sess.availability === 'HAMPIR_PENUH' ? 'Hampir Penuh' : 'Tersedia';
 
               const percent = Math.min(100, Math.round((sess.booked / 7) * 100));
 
@@ -223,12 +278,15 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
 
-                  <div className="pt-1 text-right text-[11px] font-medium text-[#247844]">
-                    {sess.remaining === 0 ? (
-                      <span className="text-rose-600 font-semibold">Slot Habis</span>
-                    ) : (
-                      <span>Sisa {sess.remaining} Slot Tersedia</span>
-                    )}
+                  <div className="pt-1 flex justify-between text-[11px] text-[#5d6a61]">
+                    <span>Ditahan sementara: {sess.held || 0} org</span>
+                    <span className="font-semibold text-[#247844]">
+                      {sess.remaining === 0 ? (
+                        <span className="text-rose-600">Slot Habis</span>
+                      ) : (
+                        <span>Sisa {sess.remaining} Slot</span>
+                      )}
+                    </span>
                   </div>
                 </div>
               );
@@ -237,18 +295,18 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Recent Reservations Table */}
+      {/* Recent Payment Transactions Table */}
       <div className="rounded-2xl border border-[#dce4dd] bg-white p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-base font-bold text-[#18251c]">5 Reservasi Terbaru</h3>
-            <p className="text-sm text-[#5d6a61]">Daftar pemesanan tiket yang baru masuk</p>
+            <h3 className="text-base font-bold text-[#18251c]">Riwayat Transaksi &amp; Notifikasi WhatsApp</h3>
+            <p className="text-sm text-[#5d6a61]">Data sinkronisasi Midtrans Order ID, COD, dan status pengiriman WhatsApp</p>
           </div>
           <Link
-            to="/admin/reservasi"
+            to="/admin/pembayaran"
             className="text-sm font-semibold text-[#247844] hover:underline"
           >
-            Lihat Semua Reservasi →
+            Semua Transaksi →
           </Link>
         </div>
 
@@ -256,43 +314,59 @@ export default function AdminDashboardPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-[#fcfefc] text-xs uppercase tracking-wider text-[#5d6a61] border-b border-[#dce4dd]">
               <tr>
-                <th className="py-3 px-4 font-semibold whitespace-nowrap">Kode</th>
-                <th className="py-3 px-4 font-semibold whitespace-nowrap">Pemesan</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Kode / Order ID</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Pemesan &amp; WA</th>
                 <th className="py-3 px-4 font-semibold whitespace-nowrap">Peserta</th>
-                <th className="py-3 px-4 font-semibold whitespace-nowrap">Jadwal</th>
-                <th className="py-3 px-4 font-semibold whitespace-nowrap">Total Biaya</th>
-                <th className="py-3 px-4 font-semibold whitespace-nowrap">Status</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Metode</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Total</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Pembayaran</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Status WA</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#dce4dd]">
-              {stats?.recent_reservations?.map((res) => (
-                <tr key={res.id} className="hover:bg-[#fcfefc]">
-                  <td className="py-3.5 px-4 font-mono font-bold text-[#247844] whitespace-nowrap">{res.reservation_code}</td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <div className="font-semibold text-[#18251c]">{res.name}</div>
-                    <div className="text-xs text-[#5d6a61]">{res.phone}</div>
-                  </td>
-                  <td className="py-3.5 px-4 font-medium text-[#18251c] whitespace-nowrap">{res.participant_count} Orang</td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <div>{res.schedule?.date || '-'}</div>
-                    <div className="text-xs text-[#5d6a61]">{res.schedule?.time} WIB</div>
-                  </td>
-                  <td className="py-3.5 px-4 font-semibold text-[#18251c] whitespace-nowrap">
-                    Rp {Number(res.total_price).toLocaleString('id-ID')}
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                      res.reservation_status === 'TERKONFIRMASI'
-                        ? 'bg-[#e5f2ea] text-[#247844]'
-                        : res.reservation_status === 'MENUNGGU_PEMBAYARAN'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-gray-100 text-gray-800'
-                    }`}>
-                      {res.reservation_status}
-                    </span>
+              {(stats?.recent_transactions || []).length === 0 ? (
+                <tr>
+                  <td colSpan="7" className="py-8 text-center text-sm text-[#5d6a61]">
+                    Belum ada transaksi tercatat.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                stats.recent_transactions.map((tx) => (
+                  <tr key={tx.id} className="hover:bg-[#fcfefc]">
+                    <td className="py-3 px-3">
+                      <div className="font-mono font-bold text-[#247844]">{tx.reservation?.reservation_code || '-'}</div>
+                      <div className="font-mono text-[10px] text-[#5d6a61]">{tx.order_id}</div>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="font-semibold text-[#18251c]">{tx.reservation?.name || '-'}</div>
+                      <div className="text-[11px] text-[#5d6a61]">{tx.reservation?.phone || '-'}</div>
+                    </td>
+                    <td className="py-3 px-3 font-medium text-[#18251c]">
+                      {tx.reservation?.participant_count || 0} org
+                    </td>
+                    <td className="py-3 px-3 text-[#5d6a61]">
+                      {tx.payment_type ? `${tx.payment_type.toUpperCase()} (${tx.payment_method})` : tx.payment_method}
+                    </td>
+                    <td className="py-3 px-3 font-semibold text-[#18251c]">
+                      Rp {Number(tx.gross_amount).toLocaleString('id-ID')}
+                    </td>
+                    <td className="py-3 px-3">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        tx.payment_status === 'PAID'
+                          ? 'bg-[#e5f2ea] text-[#247844]'
+                          : ['PENDING', 'UNPAID'].includes(tx.payment_status)
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}>
+                        {tx.payment_status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3">
+                      {getWaBadge(tx.reservation?.notification_logs)}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

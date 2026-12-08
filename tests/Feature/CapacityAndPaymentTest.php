@@ -244,7 +244,7 @@ class CapacityAndPaymentTest extends TestCase
                 'success' => true,
                 'data' => [
                     'payment' => [
-                        'payment_method' => 'FULL_PAYMENT',
+                        'payment_method' => 'MIDTRANS',
                         'total_amount' => 50000,
                     ],
                 ],

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AdminService } from '../../services/api';
+import { useRealtime } from '../../contexts/RealtimeContext';
 import { Search, Filter, CheckCircle, XCircle, Users, RefreshCw } from 'lucide-react';
 
 export default function AdminReservationsPage() {
@@ -11,13 +12,9 @@ export default function AdminReservationsPage() {
   const [selectedRes, setSelectedRes] = useState(null);
   const [actualCount, setActualCount] = useState('');
 
-  useEffect(() => {
-    loadReservations();
-  }, [statusFilter]);
-
-  const loadReservations = async (page = 1) => {
+  const loadReservations = useCallback(async (page = 1, silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await AdminService.getReservations({
         page,
         status: statusFilter || undefined,
@@ -30,9 +27,20 @@ export default function AdminReservationsPage() {
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [statusFilter, search]);
+
+  useEffect(() => {
+    loadReservations(1);
+  }, [statusFilter]);
+
+  useRealtime(
+    ['payment.updated', 'reservation.confirmed', 'reservation.expired', 'schedule.capacity.updated'],
+    () => {
+      loadReservations(meta.current_page, true);
+    }
+  );
 
   const handleSearch = (e) => {
     e.preventDefault();

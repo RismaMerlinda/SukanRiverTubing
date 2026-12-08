@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AdminService } from '../../services/api';
+import { useRealtime } from '../../contexts/RealtimeContext';
 import { Calendar, Plus, Trash2, Edit2, Clock, Users, X } from 'lucide-react';
 
 export default function AdminSchedulesPage() {
@@ -13,13 +14,9 @@ export default function AdminSchedulesPage() {
     status: 'AKTIF',
   });
 
-  useEffect(() => {
-    loadSchedules();
-  }, []);
-
-  const loadSchedules = async () => {
+  const loadSchedules = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await AdminService.getSchedules();
       if (res.data?.success) {
         setSchedules(res.data.data);
@@ -27,9 +24,20 @@ export default function AdminSchedulesPage() {
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadSchedules();
+  }, [loadSchedules]);
+
+  useRealtime(
+    ['schedule.capacity.updated', 'payment.updated', 'reservation.confirmed', 'reservation.expired'],
+    () => {
+      loadSchedules(true);
+    }
+  );
 
   const handleCreate = async (e) => {
     e.preventDefault();
