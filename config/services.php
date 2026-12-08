@@ -35,4 +35,29 @@ return [
         ],
     ],
 
+    'midtrans' => [
+        'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN),
+        'merchant_id' => env('MIDTRANS_MERCHANT_ID'),
+        'client_key' => env('MIDTRANS_CLIENT_KEY'),
+        'server_key' => env('MIDTRANS_SERVER_KEY'),
+        'signature_key' => env('MIDTRANS_SIGNATURE_KEY'),
+        'notification_url' => env('MIDTRANS_NOTIFICATION_URL'),
+        'finish_url' => env('MIDTRANS_FINISH_URL'),
+        'unfinish_url' => env('MIDTRANS_UNFINISH_URL'),
+        'error_url' => env('MIDTRANS_ERROR_URL'),
+        'hold_minutes' => (int) env('MIDTRANS_HOLD_MINUTES', 15),
+        'connect_timeout' => (int) env('MIDTRANS_CONNECT_TIMEOUT', 15),
+        'timeout' => (int) env('MIDTRANS_TIMEOUT', 30),
+    ],
+
+    'whatsapp' => [
+        'mode' => env('WHATSAPP_MODE', 'mock'),
+        'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'business_account_id' => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),
+        'template_name' => env('WHATSAPP_TEMPLATE_NAME', 'sukan_reservasi_lunas'),
+        'cod_template_name' => env('WHATSAPP_COD_TEMPLATE_NAME', 'sukan_reservasi_cod'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
+    ],
+
 ];

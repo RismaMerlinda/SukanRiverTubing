@@ -15,19 +15,26 @@ class Payment extends Model
 
     protected $fillable = [
         'reservation_id',
+        'order_id',
         'payment_method',
+        'payment_type',
         'total_amount',
         'amount_paid',
         'remaining_amount',
         'payment_status',
+        'fraud_status',
         'transaction_code',
+        'transaction_id',
+        'snap_token',
         'paid_at',
+        'expired_at',
     ];
 
     protected function casts(): array
     {
         return [
             'paid_at' => 'datetime',
+            'expired_at' => 'datetime',
             'total_amount' => 'integer',
             'amount_paid' => 'integer',
             'remaining_amount' => 'integer',

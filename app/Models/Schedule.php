@@ -24,6 +24,11 @@ class Schedule extends Model
         return $this->hasMany(Reservation::class, 'schedule_id');
     }
 
+    public function slotHolds(): HasMany
+    {
+        return $this->hasMany(SlotHold::class, 'schedule_id');
+    }
+
     public function groups(): HasMany
     {
         return $this->hasMany(Group::class, 'schedule_id');
