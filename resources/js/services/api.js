@@ -38,6 +38,7 @@ export const PublicService = {
   getSchedules: (params) => api.get('/schedules', { params: typeof params === 'string' ? { date: params } : params }),
   getCalendarSummary: (month) => api.get('/schedules/calendar-summary', { params: { month } }),
   getSettings: () => api.get('/settings'),
+  getPublicSummary: () => api.get('/public-summary'),
   createReservation: (data) => api.post('/reservations', data),
   checkReservation: (query) => api.get('/reservations/check', { params: { query } }),
   submitChangeRequest: (data) => api.post('/change-requests', data),

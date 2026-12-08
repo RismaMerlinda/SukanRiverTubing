@@ -20,6 +20,7 @@ Route::get('/schedules', [ScheduleController::class, 'index']);
 Route::get('/schedules/calendar-summary', [ScheduleController::class, 'calendarSummary']);
 Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
 Route::get('/settings', [SettingController::class, 'index']);
+Route::get('/public-summary', [SettingController::class, 'publicSummary']);
 Route::post('/reservations', [ReservationController::class, 'create']);
 Route::get('/reservations/check', [ReservationController::class, 'check']);
 Route::post('/change-requests', [ReservationController::class, 'changeRequest']);

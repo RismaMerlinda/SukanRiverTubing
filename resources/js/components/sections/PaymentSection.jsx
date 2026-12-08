@@ -1,7 +1,11 @@
 import React from 'react';
 import { CreditCard, Banknote } from 'lucide-react';
 
-export default function PaymentSection() {
+export default function PaymentSection({ settings }) {
+  const pricePerPerson = Number(settings?.pricePerPerson ?? 25000);
+  const idealGroupSize = Number(settings?.idealGroupSize ?? 7);
+  const sampleTotal = `Rp${(idealGroupSize * pricePerPerson).toLocaleString('id-ID')}`;
+
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6">
       <div className="mb-10 mx-auto max-w-2xl text-center">
@@ -23,10 +27,10 @@ export default function PaymentSection() {
             </span>
             <h3 className="text-lg font-extrabold">Pembayaran Lunas</h3>
             <p className="mt-2 text-sm leading-relaxed text-[#5d6a61]">
-              Bayar seluruh total reservasi sekarang melalui payment gateway. Praktis, tanpa sisa pembayaran.
+              Bayar seluruh total reservasi melalui transfer bank {settings?.bankName || 'BCA'}. Praktis, tanpa sisa pembayaran.
             </p>
             <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
-              Contoh: total Rp175.000 → dibayar Rp175.000
+              Contoh: total {sampleTotal} → dibayar {sampleTotal}
             </p>
           </div>
         </div>
@@ -42,7 +46,7 @@ export default function PaymentSection() {
               Tanpa pembayaran online. Reservasi langsung terkonfirmasi dan pembayaran dilakukan di lokasi.
             </p>
             <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
-              Contoh: total Rp175.000 → dibayar saat hari H
+              Contoh: total {sampleTotal} → dibayar saat hari H
             </p>
           </div>
         </div>

@@ -108,14 +108,14 @@ export default function AdminGroupingPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-[#18251c]">Pengelompokan & Kloter Tubing</h2>
-          <p className="text-xs text-[#5d6a61]">
+          <h2 className="text-2xl font-extrabold text-[#18251c]">Pengelompokan & Kloter Tubing</h2>
+          <p className="text-sm text-[#5d6a61] mt-0.5">
             Kelola kloter pengarungan, penggabungan peserta (~7 orang per kloter), dan penugasan pemandu
           </p>
         </div>
         <button
           onClick={() => setShowCreateGroup(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#247844] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#247844] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Buat Kloter Baru</span>

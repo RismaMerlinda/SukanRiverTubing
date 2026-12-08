@@ -27,11 +27,15 @@ class JwtService
         $expiresAt = $issuedAt + $this->ttl;
         $tokenId = bin2hex(random_bytes(16));
 
+        $role = $admin->role ?? 'admin';
+
         $payload = [
             'jti' => $tokenId,
             'sub' => $admin->id,
+            'username' => $admin->username,
             'email' => $admin->email,
             'name' => $admin->name,
+            'role' => $role,
             'iat' => $issuedAt,
             'exp' => $expiresAt,
         ];
@@ -45,8 +49,10 @@ class JwtService
             'expires_at' => date('c', $expiresAt),
             'admin' => [
                 'id' => $admin->id,
+                'username' => $admin->username,
                 'email' => $admin->email,
                 'name' => $admin->name,
+                'role' => $role,
             ],
         ];
     }

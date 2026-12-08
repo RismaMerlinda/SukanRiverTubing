@@ -40,7 +40,7 @@ export default function ScheduleSection({ onOpenBooking }) {
   };
 
   return (
-    <section className="bg-[#193826] py-20 text-white">
+    <section className="bg-[oklch(0.28_0.04_158)] py-20 text-white scroll-mt-16" id="jadwal-terdekat">
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
         <div className="mb-10 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -67,18 +67,25 @@ export default function ScheduleSection({ onOpenBooking }) {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {schedules.map((s) => {
-              const booked = s.booked || 0;
-              const capacity = s.capacity || 60;
-              const percent = Math.min(100, Math.round((booked / capacity) * 100));
+              const booked = s.currentParticipants ?? s.booked ?? 0;
+              const capacity = s.capacity || 7;
+              const remaining = s.remaining ?? s.available ?? Math.max(0, capacity - booked);
+              const percent = capacity > 0 ? Math.min(100, Math.round((booked / capacity) * 100)) : 0;
+              const isFull = s.is_full || remaining <= 0;
+              const isAlmostFull = !isFull && (remaining <= 2 || percent >= 70);
 
               return (
                 <div
                   key={s.id}
-                  onClick={() => onOpenBooking(s.id)}
-                  className="rounded-2xl border border-white/10 bg-white/10 p-5 backdrop-blur cursor-pointer hover:bg-white/15 hover:border-white/25 transition-all shadow-sm"
+                  onClick={() => !isFull && onOpenBooking(s.id)}
+                  className={`rounded-2xl border border-white/10 bg-white/10 p-5 backdrop-blur transition-all shadow-sm ${
+                    isFull
+                      ? 'opacity-75 cursor-not-allowed'
+                      : 'cursor-pointer hover:bg-white/15 hover:border-white/25'
+                  }`}
                 >
                   <p className="text-sm font-semibold text-emerald-200">
-                    {formatDateShort(s.date)} · {s.time} WIB
+                    {formatDateShort(s.date)} · {s.time}
                   </p>
                   <p className="mt-0.5 text-xs text-emerald-100/60">
                     {formatDateID(s.date)}
@@ -93,7 +100,7 @@ export default function ScheduleSection({ onOpenBooking }) {
                     <div className="w-full bg-white/20 h-1.5 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full ${
-                          s.is_full ? 'bg-red-400' : percent >= 75 ? 'bg-amber-400' : 'bg-emerald-400'
+                          isFull ? 'bg-red-400' : isAlmostFull ? 'bg-amber-400' : 'bg-emerald-400'
                         }`}
                         style={{ width: `${percent}%` }}
                       />
@@ -102,18 +109,18 @@ export default function ScheduleSection({ onOpenBooking }) {
 
                   <div className="mt-3 flex items-center justify-between">
                     <span className="text-xs font-medium text-emerald-100/70">
-                      {s.available} slot tersisa
+                      {remaining} slot tersisa
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        s.is_full
+                        isFull
                           ? 'bg-red-500/20 text-red-200 border border-red-400/30'
-                          : percent >= 75
+                          : isAlmostFull
                           ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
                           : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
                       }`}
                     >
-                      {s.is_full ? 'Penuh' : percent >= 75 ? 'Hampir Penuh' : 'Tersedia'}
+                      {isFull ? 'Penuh' : isAlmostFull ? 'Hampir Penuh' : 'Tersedia'}
                     </span>
                   </div>
                 </div>

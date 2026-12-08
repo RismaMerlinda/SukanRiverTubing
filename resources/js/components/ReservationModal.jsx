@@ -3,7 +3,7 @@ import { X, Calendar, Users, Phone, Mail, User, ShieldCheck, CheckCircle2, Arrow
 import { PublicService } from '../services/api';
 import { formatDateID } from '../utils/dateHelper';
 
-export default function ReservationModal({ isOpen, onClose, preselectedScheduleId }) {
+export default function ReservationModal({ isOpen, onClose, preselectedScheduleId, settings, onReservationSuccess }) {
   const [schedules, setSchedules] = useState([]);
   const [loadingSchedules, setLoadingSchedules] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -20,7 +20,13 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
     payment_method: 'FULL_PAYMENT',
   });
 
-  const pricePerPerson = 25000;
+  const pricePerPerson = Number(settings?.pricePerPerson ?? 25000);
+  const maxCapacity = Number(settings?.idealGroupSize ?? 7);
+  const bankName = settings?.bankName || 'BCA';
+  const bankAccount = settings?.bankAccount || '0123456789';
+  const bankHolder = settings?.bankHolder || 'Sukan River Tubing';
+  const rawWa = String(settings?.whatsapp || '081234567890').replace(/[^0-9]/g, '');
+  const waNumber = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
   const totalPrice = formData.participant_count * pricePerPerson;
 
   useEffect(() => {
@@ -56,7 +62,6 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
   };
 
   const selectedSchedule = schedules.find(s => s.id === formData.schedule_id);
-  const maxCapacity = 7;
   const maxAvailableForSelected = selectedSchedule
     ? Math.max(0, Math.min(maxCapacity, selectedSchedule.remaining ?? selectedSchedule.available ?? maxCapacity))
     : maxCapacity;
@@ -101,6 +106,9 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
       const res = await PublicService.createReservation(formData);
       if (res.data?.success) {
         setSuccessData(res.data.data);
+        if (onReservationSuccess) {
+          onReservationSuccess();
+        }
       } else {
         setErrorMsg(res.data?.message || 'Reservasi gagal diproses.');
       }
@@ -176,14 +184,14 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                 </div>
                 <div className="pt-2 border-t border-[#dce4dd] text-xs text-[#5d6a61] space-y-1">
                   <p className="font-medium text-[#18251c]">Instruksi Pembayaran Transfer:</p>
-                  <p>Bank BCA: <strong className="text-[#18251c]">0123456789</strong> a/n Sukan River Tubing</p>
+                  <p>Bank {bankName}: <strong className="text-[#18251c]">{bankAccount}</strong> a/n {bankHolder}</p>
                   <p>Atau dapat dibayar tunai langsung di kasir registrasi pada saat kedatangan.</p>
                 </div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <a
-                  href={`https://wa.me/6281234567890?text=${encodeURIComponent(`Halo Admin Sukan River Tubing, saya telah membuat reservasi dengan kode: ${successData.reservation_code} atas nama ${successData.name}. Mohon konfirmasi.`)}`}
+                  href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Halo Admin Sukan River Tubing, saya telah membuat reservasi dengan kode: ${successData.reservation_code} atas nama ${successData.name}. Mohon konfirmasi.`)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#247844] py-2.5 px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#1e663a] transition-all"
@@ -303,7 +311,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                     />
                   </div>
                   <span className="text-[11px] text-[#5d6a61]">
-                    Rp 25.000 / orang · Maksimal 7 orang per sesi
+                    Rp {pricePerPerson.toLocaleString('id-ID')} / orang · Maksimal {maxCapacity} orang per sesi
                   </span>
                 </div>
 
@@ -315,8 +323,8 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                     onChange={handleChange}
                     className="w-full text-sm rounded-xl border border-[#dce4dd] px-3.5 py-2 text-[#18251c] focus:outline-none focus:ring-2 focus:ring-[#247844]"
                   >
-                    <option value="WAIT_GROUP">Bisa digabung grup lain (~7 org)</option>
-                    <option value="COMPLETE">Kelompok Mandiri / Lengkap (7 org)</option>
+                    <option value="WAIT_GROUP">Bisa digabung grup lain (~{maxCapacity} org)</option>
+                    <option value="COMPLETE">Kelompok Mandiri / Lengkap ({maxCapacity} org)</option>
                     <option value="DEPART_NOW">Langsung Berangkat</option>
                   </select>
                 </div>
@@ -327,7 +335,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                 <label className="block text-xs font-semibold text-[#18251c] mb-1">Metode Pembayaran</label>
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
-                    { id: 'FULL_PAYMENT', label: 'Transfer Lunas (BCA / QRIS)' },
+                    { id: 'FULL_PAYMENT', label: `Transfer Lunas (${bankName})` },
                     { id: 'ONSITE', label: 'Bayar di Lokasi (Cash / COD)' },
                   ].map((m) => (
                     <button
@@ -355,7 +363,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                   </div>
                 </div>
                 <div className="text-right text-[11px] text-[#5d6a61]">
-                  <span>{formData.participant_count} x Rp 25.000</span>
+                  <span>{formData.participant_count} x Rp {pricePerPerson.toLocaleString('id-ID')}</span>
                   <p className="text-[#247844] font-medium">Termasuk Guide & Pelampung</p>
                 </div>
               </div>

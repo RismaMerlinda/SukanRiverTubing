@@ -12,9 +12,15 @@ class Admin extends Model
     protected $table = 'admins';
 
     protected $fillable = [
+        'username',
         'email',
         'password',
         'name',
+        'role',
+    ];
+
+    protected $attributes = [
+        'role' => 'admin',
     ];
 
     protected $hidden = [
@@ -26,5 +32,11 @@ class Admin extends Model
         return [
             'password' => 'hashed',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        $role = strtolower((string) ($this->role ?? 'admin'));
+        return in_array($role, ['admin', 'super_admin'], true);
     }
 }

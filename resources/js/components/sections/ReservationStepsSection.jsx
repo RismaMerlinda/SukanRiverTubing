@@ -30,7 +30,7 @@ export default function ReservationStepsSection() {
   ];
 
   return (
-    <section className="bg-[#f6f8f6] py-20">
+    <section className="bg-[oklch(0.975_0.006_150)] py-20">
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
         <div className="mb-10 mx-auto max-w-2xl text-center">
           <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#247844]">Cara Reservasi</p>

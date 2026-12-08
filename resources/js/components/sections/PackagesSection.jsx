@@ -1,9 +1,16 @@
 import React from 'react';
 import { Ticket, Users, Sparkles, BadgeCheck } from 'lucide-react';
 
-export default function PackagesSection({ onOpenBooking }) {
+export default function PackagesSection({ onOpenBooking, settings }) {
+  const pricePerPerson = Number(settings?.pricePerPerson ?? 25000);
+  const idealGroupSize = Number(settings?.idealGroupSize ?? 7);
+  const formattedPrice = `Rp${pricePerPerson.toLocaleString('id-ID')}`;
+
+  const rawWa = String(settings?.whatsapp || '081234567890').replace(/[^0-9]/g, '');
+  const waNumber = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
+
   return (
-    <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6" id="paket">
+    <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 scroll-mt-16" id="paket">
       <div className="mb-10 mx-auto max-w-2xl text-center">
         <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#247844]">Paket &amp; Tiket</p>
         <h2 className="text-2xl font-extrabold tracking-tight text-[#18251c] sm:text-3xl">
@@ -27,7 +34,7 @@ export default function PackagesSection({ onOpenBooking }) {
             </div>
             <p className="text-sm text-[#5d6a61]">Per orang · semua umur</p>
             <p className="mt-4 text-4xl font-extrabold text-[#247844]">
-              Rp25.000<span className="text-base font-semibold text-[#5d6a61]"> /orang</span>
+              {formattedPrice}<span className="text-base font-semibold text-[#5d6a61]"> /orang</span>
             </p>
             <ul className="mt-5 space-y-2.5 text-sm">
               {[
@@ -59,9 +66,9 @@ export default function PackagesSection({ onOpenBooking }) {
               <Users className="h-5 w-5 text-[#247844]" />
               <h3 className="text-lg font-extrabold">Rombongan &amp; Keluarga</h3>
             </div>
-            <p className="text-sm text-[#5d6a61]">7 orang atau lebih</p>
+            <p className="text-sm text-[#5d6a61]">{idealGroupSize} orang (1 kloter penuh)</p>
             <p className="mt-4 text-4xl font-extrabold text-[#18251c]">
-              Rp25.000<span className="text-base font-semibold text-[#5d6a61]"> /orang</span>
+              {formattedPrice}<span className="text-base font-semibold text-[#5d6a61]"> /orang</span>
             </p>
             <ul className="mt-5 space-y-2.5 text-sm">
               {[
@@ -99,7 +106,7 @@ export default function PackagesSection({ onOpenBooking }) {
             <ul className="mt-5 space-y-2.5 text-sm">
               {[
                 'Jadwal khusus rombongan besar',
-                'Kapasitas hingga 60 orang/jadwal',
+                `Penjadwalan multi-kloter (@${idealGroupSize} org)`,
                 'Pembayaran Lunas atau Bayar di Tempat',
                 'Invoice & dokumen resmi',
               ].map((fac, i) => (
@@ -110,7 +117,7 @@ export default function PackagesSection({ onOpenBooking }) {
               ))}
             </ul>
             <a
-              href="https://wa.me/6281227108910?text=Halo%20Admin%20Sukan%20River%20Tubing,%20saya%20ingin%20mengajukan%20reservasi%20untuk%20rombongan%20sekolah/instansi"
+              href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Halo Admin Sukan River Tubing, saya ingin mengajukan reservasi untuk rombongan sekolah/instansi')}`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm transition-all border border-[#dce4dd] bg-white shadow-xs hover:bg-[#ecf2ed] h-9 px-4 py-2 mt-6 w-full font-bold text-[#18251c] text-center"

@@ -1,20 +1,25 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, ArrowRight, CalendarDays, Users, Star, LifeBuoy, ShieldCheck } from 'lucide-react';
+import { MapPin, ArrowRight, CalendarDays, Users, Ticket, LifeBuoy, ShieldCheck } from 'lucide-react';
 
-export default function HeroSection({ onOpenBooking }) {
+export default function HeroSection({ onOpenBooking, settings, stats }) {
   const navigate = useNavigate();
 
+  const pricePerPerson = Number(settings?.pricePerPerson ?? 25000);
+  const idealGroupSize = Number(settings?.idealGroupSize ?? 7);
+  const totalParticipants = stats?.total_participants;
+  const totalGuides = stats?.total_guides;
+
   return (
-    <section className="relative overflow-hidden">
+    <section id="beranda" className="relative overflow-hidden">
       {/* Background Image */}
       <img
         src="/images/hero-1.jpg"
         alt="Peserta river tubing menikmati arus Sungai Sukan"
         className="absolute inset-0 h-full w-full object-cover"
       />
-      {/* Dark Nature Overlay matching oklch gradient */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#183625]/80 via-[#1b3d2b]/60 to-[#12281c]/92"></div>
+      {/* Dark Nature Overlay matching reference oklch gradient */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[oklch(0.25_0.04_158/0.75)] via-[oklch(0.27_0.04_158/0.55)] to-[oklch(0.22_0.035_152/0.9)]"></div>
 
       {/* Main Container */}
       <div className="relative mx-auto flex min-h-[88vh] w-full max-w-7xl flex-col items-center justify-center px-4 py-24 text-center text-white sm:px-6">
@@ -22,7 +27,7 @@ export default function HeroSection({ onOpenBooking }) {
           {/* Location Badge */}
           <span className="inline-flex items-center justify-center rounded-md border w-fit whitespace-nowrap mb-5 border-white/25 bg-white/10 px-4 py-1.5 text-sm font-semibold text-emerald-100 backdrop-blur shadow-xs">
             <MapPin className="mr-1.5 h-3.5 w-3.5" />
-            <span>Desa Panembangan · Cilongok · Banyumas</span>
+            <span>{settings?.location || 'Desa Panembangan · Cilongok · Banyumas'}</span>
           </span>
 
           {/* Heading */}
@@ -54,29 +59,35 @@ export default function HeroSection({ onOpenBooking }) {
           </div>
         </div>
 
-        {/* 4 Stat Cards */}
+        {/* 4 Live Database Stat Cards */}
         <div className="mt-14 grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-md">
             <Users className="mx-auto mb-1.5 h-5 w-5 text-emerald-300" />
-            <p className="text-lg font-extrabold leading-none">1.200+</p>
-            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Tamu tahun ini</p>
+            <p className="text-lg font-extrabold leading-none">
+              {totalParticipants !== undefined ? `${totalParticipants} Org` : '—'}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Peserta terdaftar</p>
           </div>
 
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-md">
-            <Star className="mx-auto mb-1.5 h-5 w-5 text-emerald-300" />
-            <p className="text-lg font-extrabold leading-none">4.9/5</p>
-            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Rating pengunjung</p>
+            <Ticket className="mx-auto mb-1.5 h-5 w-5 text-emerald-300" />
+            <p className="text-lg font-extrabold leading-none">
+              Rp{pricePerPerson.toLocaleString('id-ID')}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Harga per orang</p>
           </div>
 
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-md">
             <LifeBuoy className="mx-auto mb-1.5 h-5 w-5 text-emerald-300" />
-            <p className="text-lg font-extrabold leading-none">100%</p>
-            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Perlengkapan aman</p>
+            <p className="text-lg font-extrabold leading-none">{idealGroupSize} Orang</p>
+            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Kapasitas per sesi</p>
           </div>
 
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-md">
             <ShieldCheck className="mx-auto mb-1.5 h-5 w-5 text-emerald-300" />
-            <p className="text-lg font-extrabold leading-none">Berpengalaman</p>
+            <p className="text-lg font-extrabold leading-none">
+              {totalGuides !== undefined ? `${totalGuides} Guide` : '—'}
+            </p>
             <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Pemandu lokal</p>
           </div>
         </div>

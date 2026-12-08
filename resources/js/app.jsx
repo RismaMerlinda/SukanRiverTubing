@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AuthProvider, useAuth, isAdminRole } from './contexts/AuthContext';
 
 // Layouts
 import PublicLayout from './layouts/PublicLayout';
@@ -26,7 +26,7 @@ import AdminReportsPage from './pages/admin/AdminReportsPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { admin, isAuthenticated, loading } = useAuth();
 
   if (loading) {
     return (
@@ -36,7 +36,7 @@ function ProtectedRoute({ children }) {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !isAdminRole(admin?.role)) {
     return <Navigate to="/admin/login" replace />;
   }
 

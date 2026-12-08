@@ -1,41 +1,100 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Waves, ArrowRight, Menu, X } from 'lucide-react';
+import { Menu, X, User, LayoutDashboard } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 
 export default function Navbar({ onOpenBooking }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { isAuthenticated } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState('beranda');
 
-  const isActive = (path) => {
-    if (path === '/') return location.pathname === '/';
-    return location.pathname.startsWith(path);
-  };
+  useEffect(() => {
+    if (location.pathname !== '/') {
+      setActiveSection('');
+      return;
+    }
+
+    const handleScroll = () => {
+      const scrollY = window.scrollY;
+      const faqEl = document.getElementById('faq');
+      const paketEl = document.getElementById('paket');
+      const tentangEl = document.getElementById('tentang');
+
+      if (faqEl && scrollY >= faqEl.offsetTop - 160) {
+        setActiveSection('faq');
+      } else if (paketEl && scrollY >= paketEl.offsetTop - 160) {
+        setActiveSection('paket');
+      } else if (tentangEl && scrollY >= tentangEl.offsetTop - 160) {
+        setActiveSection('tentang');
+      } else {
+        setActiveSection('beranda');
+      }
+    };
+
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [location.pathname]);
 
   const navItems = [
-    { label: 'Beranda', path: '/' },
+    { label: 'Beranda', path: '/', sectionId: 'beranda' },
+    { label: 'Tentang', path: '/', sectionId: 'tentang' },
+    { label: 'Paket Wisata', path: '/', sectionId: 'paket' },
     { label: 'Jadwal', path: '/jadwal' },
-    { label: 'Kapasitas', path: '/kapasitas' },
+    { label: 'FAQ', path: '/', sectionId: 'faq' },
     { label: 'Cek Reservasi', path: '/cek-reservasi' },
   ];
 
-  const handleNavClick = (path) => {
-    navigate(path);
+  const isActive = (item) => {
+    if (item.sectionId) {
+      return location.pathname === '/' && activeSection === item.sectionId;
+    }
+    if (item.path === '/jadwal') {
+      return location.pathname.startsWith('/jadwal') || location.pathname.startsWith('/kapasitas');
+    }
+    return location.pathname.startsWith(item.path);
+  };
+
+  const handleNavClick = (item) => {
     setMobileMenuOpen(false);
+    if (item.sectionId) {
+      if (location.pathname === '/') {
+        if (item.sectionId === 'beranda') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          document.getElementById(item.sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        }
+        setActiveSection(item.sectionId);
+      } else {
+        navigate('/', { state: { scrollTo: item.sectionId } });
+      }
+      return;
+    }
+    navigate(item.path);
+  };
+
+  const handleAdminClick = () => {
+    setMobileMenuOpen(false);
+    navigate(isAuthenticated ? '/admin/dashboard' : '/admin/login');
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#dce4dd]/60 bg-white/85 backdrop-blur-lg">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        {/* Logo & Brand */}
+    <header className="sticky top-0 z-50 border-b border-[#dce4dd]/70 bg-white/90 backdrop-blur-lg">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        {/* Brand */}
         <button
-          onClick={() => navigate('/')}
-          className="flex items-center gap-2.5 text-left cursor-pointer"
+          type="button"
+          onClick={() => handleNavClick(navItems[0])}
+          className="flex shrink-0 items-center gap-2.5 text-left cursor-pointer"
           aria-label="Beranda Sukan River Tubing"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl shadow-sm bg-[#247844] text-white">
-            <Waves className="h-5.5 w-5.5" />
-          </span>
+          <img
+            src="/images/logo-sukan.png"
+            alt="Logo Sukan River Tubing"
+            className="h-10 w-10 object-contain shrink-0 drop-shadow-xs"
+          />
           <span className="leading-tight">
             <span className="block font-extrabold tracking-tight text-[#18251c]">Sukan River Tubing</span>
             <span className="block text-[11px] font-medium text-[#5d6a61]">Panembangan · Banyumas</span>
@@ -43,71 +102,108 @@ export default function Navbar({ onOpenBooking }) {
         </button>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Navigasi utama">
-          {navItems.map((item) => (
-            <button
-              key={item.path}
-              onClick={() => handleNavClick(item.path)}
-              className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors cursor-pointer ${
-                isActive(item.path)
-                  ? 'bg-[#247844]/10 text-[#247844]'
-                  : 'text-[#18251c]/70 hover:bg-[#ecf2ed] hover:text-[#18251c]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
+          {navItems.map((item) => {
+            const active = isActive(item);
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => handleNavClick(item)}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-[#247844]/10 text-[#247844]'
+                    : 'text-[#18251c]/75 hover:bg-[#ecf2ed] hover:text-[#18251c]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
 
-        {/* Desktop CTA Button */}
-        <div className="hidden md:block">
+        {/* Desktop Right Actions: Reservasi + Icon Login (paling kanan) */}
+        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           <button
+            type="button"
             onClick={onOpenBooking}
-            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm transition-all outline-none bg-[#247844] text-white hover:bg-[#247844]/90 h-9 px-4 py-2 font-semibold shadow-sm cursor-pointer"
+            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm transition-all outline-none bg-[#247844] text-white hover:bg-[#1e663a] h-9 px-4 font-semibold shadow-sm cursor-pointer"
           >
-            <span>Reservasi Sekarang</span>
-            <ArrowRight className="ml-1 h-4 w-4" />
+            Reservasi
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAdminClick}
+            title={isAuthenticated ? 'Dashboard' : 'Login'}
+            aria-label={isAuthenticated ? 'Dashboard' : 'Login'}
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-[#dce4dd] bg-white text-[#18251c]/80 hover:border-[#247844]/40 hover:bg-[#e5f2ea] hover:text-[#247844] transition-all shadow-2xs cursor-pointer"
+          >
+            {isAuthenticated ? (
+              <LayoutDashboard className="h-4.5 w-4.5" />
+            ) : (
+              <User className="h-4.5 w-4.5" />
+            )}
           </button>
         </div>
 
-        {/* Mobile menu button */}
-        <div className="md:hidden">
+        {/* Tablet & Mobile Right Controls */}
+        <div className="flex items-center gap-2 lg:hidden">
           <button
+            type="button"
+            onClick={handleAdminClick}
+            title={isAuthenticated ? 'Dashboard' : 'Login'}
+            aria-label={isAuthenticated ? 'Dashboard' : 'Login'}
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-[#dce4dd] bg-white text-[#18251c]/80 hover:border-[#247844]/40 hover:bg-[#e5f2ea] hover:text-[#247844] transition-colors shadow-2xs cursor-pointer"
+          >
+            {isAuthenticated ? (
+              <LayoutDashboard className="h-4.5 w-4.5" />
+            ) : (
+              <User className="h-4.5 w-4.5" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium border border-[#dce4dd] bg-white shadow-xs hover:bg-[#ecf2ed] size-9 cursor-pointer"
+            className="inline-flex items-center justify-center rounded-lg border border-[#dce4dd] bg-white shadow-xs hover:bg-[#ecf2ed] size-9 cursor-pointer"
             aria-label="Buka menu navigasi"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile / Tablet Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-b border-[#dce4dd] bg-white px-4 py-3 space-y-1 shadow-lg animate-in slide-in-from-top-2 duration-150">
-          {navItems.map((item) => (
+        <div className="lg:hidden border-b border-[#dce4dd] bg-white px-4 py-3 space-y-1 shadow-lg">
+          {navItems.map((item) => {
+            const active = isActive(item);
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => handleNavClick(item)}
+                className={`block w-full text-left rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#247844]/10 text-[#247844]'
+                    : 'text-[#18251c]/75 hover:bg-[#ecf2ed] hover:text-[#18251c]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+          <div className="pt-2.5 mt-2 border-t border-[#dce4dd]">
             <button
-              key={item.path}
-              onClick={() => handleNavClick(item.path)}
-              className={`block w-full text-left rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                isActive(item.path)
-                  ? 'bg-[#247844]/10 text-[#247844]'
-                  : 'text-[#18251c]/70 hover:bg-[#ecf2ed] hover:text-[#18251c]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-          <div className="pt-2">
-            <button
+              type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
                 onOpenBooking();
               }}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#247844] text-white py-2.5 text-sm font-bold shadow-sm"
+              className="w-full inline-flex items-center justify-center rounded-lg bg-[#247844] text-white py-2.5 text-sm font-bold shadow-sm hover:bg-[#1e663a] transition-colors cursor-pointer"
             >
-              <span>Reservasi Sekarang</span>
-              <ArrowRight className="h-4 w-4" />
+              Reservasi
             </button>
           </div>
         </div>

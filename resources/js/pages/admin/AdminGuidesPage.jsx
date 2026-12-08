@@ -78,14 +78,14 @@ export default function AdminGuidesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-[#18251c]">Data Pemandu (River Guide)</h2>
-          <p className="text-xs text-[#5d6a61]">Kelola daftar pemandu lokal rescue dan tarif standar per pengarungan</p>
+          <h2 className="text-2xl font-extrabold text-[#18251c]">Data Pemandu (River Guide)</h2>
+          <p className="text-sm text-[#5d6a61] mt-0.5">Kelola daftar pemandu lokal rescue dan tarif standar per pengarungan</p>
         </div>
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#247844] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#247844] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Tambah Pemandu</span>
@@ -94,42 +94,42 @@ export default function AdminGuidesPage() {
 
       <div className="rounded-2xl border border-[#dce4dd] bg-white shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#fcfefc] text-[#5d6a61] border-b border-[#dce4dd]">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#fcfefc] text-xs uppercase tracking-wider text-[#5d6a61] border-b border-[#dce4dd]">
               <tr>
-                <th className="py-3 px-4 font-semibold">Kode</th>
-                <th className="py-3 px-4 font-semibold">Nama Pemandu</th>
-                <th className="py-3 px-4 font-semibold">No. WhatsApp</th>
-                <th className="py-3 px-4 font-semibold">Tarif Standar / Sesi</th>
-                <th className="py-3 px-4 font-semibold">Status Kesiapan</th>
-                <th className="py-3 px-4 font-semibold">Catatan / Sertifikasi</th>
-                <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Kode</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Nama Pemandu</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">No. WhatsApp</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Tarif Standar / Sesi</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Status Kesiapan</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Catatan / Sertifikasi</th>
+                <th className="py-3.5 px-4 font-semibold text-right whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#dce4dd]">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-xs text-[#5d6a61]">
+                  <td colSpan="7" className="py-10 text-center text-sm text-[#5d6a61]">
                     Memuat data pemandu...
                   </td>
                 </tr>
               ) : guides.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-xs text-[#5d6a61]">
+                  <td colSpan="7" className="py-10 text-center text-sm text-[#5d6a61]">
                     Belum ada data pemandu.
                   </td>
                 </tr>
               ) : (
                 guides.map((g) => (
                   <tr key={g.id} className="hover:bg-[#fcfefc]">
-                    <td className="py-3 px-4 font-mono font-bold text-[#247844]">{g.guide_code}</td>
-                    <td className="py-3 px-4 font-bold text-[#18251c]">{g.name}</td>
-                    <td className="py-3 px-4 text-[#5d6a61]">{g.phone}</td>
-                    <td className="py-3 px-4 font-semibold text-[#18251c]">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#247844] whitespace-nowrap">{g.guide_code}</td>
+                    <td className="py-3.5 px-4 font-bold text-[#18251c] whitespace-nowrap">{g.name}</td>
+                    <td className="py-3.5 px-4 text-[#5d6a61] whitespace-nowrap">{g.phone}</td>
+                    <td className="py-3.5 px-4 font-semibold text-[#18251c] whitespace-nowrap">
                       Rp {Number(g.rate).toLocaleString('id-ID')}
                     </td>
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                         g.status === 'TERSEDIA'
                           ? 'bg-[#e5f2ea] text-[#247844]'
                           : g.status === 'DITUGASKAN'
@@ -139,22 +139,22 @@ export default function AdminGuidesPage() {
                         {g.status}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-[#5d6a61] max-w-xs truncate">{g.notes || '-'}</td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3.5 px-4 text-[#5d6a61] max-w-xs truncate">{g.notes || '-'}</td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => handleOpenEdit(g)}
-                          className="p-1 rounded text-[#247844] hover:bg-[#e5f2ea]"
+                          className="p-1.5 rounded-lg text-[#247844] hover:bg-[#e5f2ea] cursor-pointer"
                           title="Edit"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDelete(g.id)}
-                          className="p-1 rounded text-[#e40014] hover:bg-red-50"
+                          className="p-1.5 rounded-lg text-[#e40014] hover:bg-red-50 cursor-pointer"
                           title="Hapus"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>

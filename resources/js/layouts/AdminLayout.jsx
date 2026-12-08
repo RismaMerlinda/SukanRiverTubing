@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import {
-  Waves,
   LayoutDashboard,
   CalendarCheck,
   Calendar,
@@ -46,7 +45,7 @@ export default function AdminLayout({ children }) {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <div className="min-h-screen bg-[#f4f7f4] text-[#18251c] flex">
+    <div className="h-screen overflow-hidden bg-[#f4f7f4] text-[#18251c] flex">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -55,21 +54,23 @@ export default function AdminLayout({ children }) {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar (fixed height, never scrolls off-screen) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#142c1f] text-[#e3eae4] transform transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto flex flex-col ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 h-screen bg-[#142c1f] text-[#e3eae4] transform transition-transform duration-200 ease-in-out md:translate-x-0 md:static flex flex-col ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand */}
-        <div className="flex h-16 items-center justify-between px-6 border-b border-[#284434]">
-          <Link to="/admin/dashboard" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3b9555] text-white">
-              <Waves className="h-4.5 w-4.5" />
-            </span>
+        <div className="flex h-16 items-center justify-between px-5 border-b border-[#284434]">
+          <Link to="/admin/dashboard" className="flex items-center gap-3">
+            <img
+              src="/images/logo-sukan.png"
+              alt="Logo Sukan River Tubing"
+              className="h-10 w-10 object-contain shrink-0 drop-shadow-xs"
+            />
             <div>
-              <span className="font-bold text-sm tracking-tight text-white block">Sukan Tubing</span>
-              <span className="text-[10px] text-[#8ca393] block">Admin Portal</span>
+              <span className="font-bold text-base tracking-tight text-white block leading-tight">Sukan Tubing</span>
+              <span className="text-xs text-[#8ca393] block">Admin Portal</span>
             </div>
           </Link>
           <button
@@ -81,7 +82,7 @@ export default function AdminLayout({ children }) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav className="flex-1 overflow-y-auto no-scrollbar px-3 py-3 space-y-0.5">
           {menuItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
@@ -90,13 +91,13 @@ export default function AdminLayout({ children }) {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-xl transition-all ${
+                className={`flex items-center gap-3 px-3.5 py-2 text-sm font-medium rounded-xl transition-all ${
                   active
                     ? 'bg-[#203c2c] text-white font-semibold shadow-xs'
                     : 'text-[#a2b5a7] hover:bg-[#1a3828] hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${active ? 'text-[#3b9555]' : 'text-[#8ca393]'}`} />
+                <Icon className={`w-4.5 h-4.5 shrink-0 ${active ? 'text-[#3b9555]' : 'text-[#8ca393]'}`} />
                 <span>{item.name}</span>
               </Link>
             );
@@ -108,33 +109,33 @@ export default function AdminLayout({ children }) {
           <Link
             to="/"
             target="_blank"
-            className="block text-center text-xs font-medium py-1.5 px-3 rounded-lg bg-[#203c2c] text-[#8ca393] hover:text-white hover:bg-[#274836] transition-colors"
+            className="block text-center text-xs font-medium py-2 px-3 rounded-lg bg-[#203c2c] text-[#a2b5a7] hover:text-white hover:bg-[#274836] transition-colors"
           >
             Lihat Website Publik ↗
           </Link>
           <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-2 truncate">
-              <div className="w-7 h-7 rounded-full bg-[#3b9555] flex items-center justify-center text-xs font-bold text-white shrink-0">
+            <div className="flex items-center gap-2.5 truncate">
+              <div className="w-8 h-8 rounded-full bg-[#3b9555] flex items-center justify-center text-sm font-bold text-white shrink-0">
                 {admin?.name?.charAt(0) || 'A'}
               </div>
               <div className="truncate">
-                <p className="text-xs font-semibold text-white truncate">{admin?.name || 'Admin'}</p>
-                <p className="text-[10px] text-[#8ca393] truncate">{admin?.email || ''}</p>
+                <p className="text-sm font-semibold text-white truncate">{admin?.name || 'Admin'}</p>
+                <p className="text-xs text-[#8ca393] truncate">{admin?.email || ''}</p>
               </div>
             </div>
             <button
               onClick={handleLogout}
               title="Logout"
-              className="p-1.5 rounded-lg text-[#8ca393] hover:text-[#e40014] hover:bg-[#203c2c] transition-colors"
+              className="p-2 rounded-lg text-[#8ca393] hover:text-[#e40014] hover:bg-[#203c2c] transition-colors cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-4.5 h-4.5" />
             </button>
           </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Top Header */}
         <header className="h-16 border-b border-[#dce4dd] bg-white flex items-center justify-between px-4 sm:px-6 shrink-0">
           <div className="flex items-center gap-3">
@@ -144,29 +145,29 @@ export default function AdminLayout({ children }) {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-base font-bold text-[#18251c]">
+            <h1 className="text-lg font-bold text-[#18251c]">
               Panel Manajemen Operasional
             </h1>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#e5f2ea] text-[#21432e]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#247844] animate-pulse"></span>
+            <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#e5f2ea] text-[#21432e]">
+              <span className="w-2 h-2 rounded-full bg-[#247844] animate-pulse"></span>
               Sistem Aktif (JWT Protected)
             </span>
             <button
               onClick={handleLogout}
-              className="text-xs font-medium text-[#5d6a61] hover:text-[#e40014] flex items-center gap-1 py-1.5 px-2.5 rounded-lg hover:bg-red-50 transition-colors"
+              className="text-sm font-medium text-[#5d6a61] hover:text-[#e40014] flex items-center gap-1.5 py-1.5 px-3 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               <span>Keluar</span>
             </button>
           </div>
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 overflow-y-auto p-5 sm:p-6 lg:p-8">
+          <div className="mx-auto max-w-[1400px]">
             {children}
           </div>
         </main>

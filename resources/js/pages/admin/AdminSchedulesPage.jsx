@@ -54,14 +54,14 @@ export default function AdminSchedulesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-[#18251c]">Kelola Jadwal & Kuota</h2>
-          <p className="text-xs text-[#5d6a61]">Atur tanggal, jam slot, dan kapasitas harian river tubing</p>
+          <h2 className="text-2xl font-extrabold text-[#18251c]">Kelola Jadwal & Kuota</h2>
+          <p className="text-sm text-[#5d6a61] mt-0.5">Atur tanggal, jam slot, dan kapasitas harian river tubing</p>
         </div>
         <button
           onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#247844] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#247844] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Tambah Slot Jadwal</span>
@@ -71,44 +71,46 @@ export default function AdminSchedulesPage() {
       {/* Schedules List */}
       <div className="rounded-2xl border border-[#dce4dd] bg-white shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#fcfefc] text-[#5d6a61] border-b border-[#dce4dd]">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#fcfefc] text-xs uppercase tracking-wider text-[#5d6a61] border-b border-[#dce4dd]">
               <tr>
-                <th className="py-3 px-4 font-semibold">Tanggal</th>
-                <th className="py-3 px-4 font-semibold">Jam Sesi</th>
-                <th className="py-3 px-4 font-semibold">Kapasitas</th>
-                <th className="py-3 px-4 font-semibold">Terisi</th>
-                <th className="py-3 px-4 font-semibold">Sisa Slot</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Tanggal</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Jam Sesi</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Kapasitas</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Terisi</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Sisa Slot</th>
+                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Status</th>
+                <th className="py-3.5 px-4 font-semibold text-right whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#dce4dd]">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-xs text-[#5d6a61]">
+                  <td colSpan="7" className="py-10 text-center text-sm text-[#5d6a61]">
                     Memuat data jadwal...
                   </td>
                 </tr>
               ) : schedules.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-xs text-[#5d6a61]">
+                  <td colSpan="7" className="py-10 text-center text-sm text-[#5d6a61]">
                     Belum ada jadwal.
                   </td>
                 </tr>
               ) : (
                 schedules.map((s) => (
                   <tr key={s.id} className="hover:bg-[#fcfefc]">
-                    <td className="py-3 px-4 font-semibold text-[#18251c] flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-[#247844]" />
-                      {s.date}
+                    <td className="py-3.5 px-4 font-semibold text-[#18251c] whitespace-nowrap">
+                      <span className="inline-flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-[#247844]" />
+                        {s.date}
+                      </span>
                     </td>
-                    <td className="py-3 px-4 font-bold text-[#18251c]">{s.time} WIB</td>
-                    <td className="py-3 px-4 font-medium text-[#5d6a61]">{s.capacity} Peserta</td>
-                    <td className="py-3 px-4 font-bold text-[#247844]">{s.booked} Org</td>
-                    <td className="py-3 px-4 font-bold text-[#18251c]">{s.available} Slot</td>
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    <td className="py-3.5 px-4 font-bold text-[#18251c] whitespace-nowrap">{s.time} WIB</td>
+                    <td className="py-3.5 px-4 font-medium text-[#5d6a61] whitespace-nowrap">{s.capacity} Peserta</td>
+                    <td className="py-3.5 px-4 font-bold text-[#247844] whitespace-nowrap">{s.booked} Org</td>
+                    <td className="py-3.5 px-4 font-bold text-[#18251c] whitespace-nowrap">{s.available} Slot</td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                         s.is_full
                           ? 'bg-red-100 text-[#e40014]'
                           : 'bg-[#e5f2ea] text-[#247844]'
@@ -116,13 +118,13 @@ export default function AdminSchedulesPage() {
                         {s.status}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <button
                         onClick={() => handleDelete(s.id)}
-                        className="p-1 rounded text-[#e40014] hover:bg-red-50"
+                        className="p-1.5 rounded-lg text-[#e40014] hover:bg-red-50 cursor-pointer"
                         title="Hapus Slot"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4.5 h-4.5" />
                       </button>
                     </td>
                   </tr>

@@ -37,9 +37,6 @@ export default function Footer() {
               <li>
                 <Link to="/cek-reservasi" className="hover:text-white transition-colors">Cek Status Reservasi</Link>
               </li>
-              <li>
-                <Link to="/admin/login" className="hover:text-white transition-colors">Login Admin</Link>
-              </li>
             </ul>
           </div>
 

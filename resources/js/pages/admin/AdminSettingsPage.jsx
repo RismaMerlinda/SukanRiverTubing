@@ -55,24 +55,24 @@ export default function AdminSettingsPage() {
   };
 
   if (loading) {
-    return <div className="text-center py-16 text-xs text-[#5d6a61]">Memuat pengaturan sistem...</div>;
+    return <div className="text-center py-16 text-sm text-[#5d6a61]">Memuat pengaturan sistem...</div>;
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h2 className="text-xl font-extrabold text-[#18251c]">Pengaturan Sistem</h2>
-        <p className="text-xs text-[#5d6a61]">Konfigurasi tarif tiket, ukuran kelompok ideal, informasi rekening, dan kontak CS</p>
+        <h2 className="text-2xl font-extrabold text-[#18251c]">Pengaturan Sistem</h2>
+        <p className="text-sm text-[#5d6a61] mt-0.5">Konfigurasi tarif tiket, ukuran kelompok ideal, informasi rekening, dan kontak CS</p>
       </div>
 
       {successMsg && (
-        <div className="p-3 bg-[#e5f2ea] text-[#247844] rounded-xl text-xs font-semibold flex items-center gap-2 border border-[#247844]/20">
+        <div className="p-3.5 bg-[#e5f2ea] text-[#247844] rounded-xl text-sm font-semibold flex items-center gap-2 border border-[#247844]/20">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="rounded-2xl border border-[#dce4dd] bg-white p-6 shadow-xs space-y-5 text-xs">
+      <form onSubmit={handleSubmit} className="rounded-2xl border border-[#dce4dd] bg-white p-6 shadow-xs space-y-5 text-sm">
         {/* Tarif & Rombongan */}
         <div className="space-y-3">
           <h3 className="font-bold text-sm text-[#18251c] border-b border-[#dce4dd] pb-2">Tarif Tiket & Kelompok</h3>
@@ -168,7 +168,7 @@ export default function AdminSettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#247844] px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#1e663a] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#247844] px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1e663a] disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>

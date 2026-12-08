@@ -1,5 +1,5 @@
 import React from 'react';
-import { Waves, LifeBuoy, UserCheck, Trees, Camera } from 'lucide-react';
+import { LifeBuoy, UserCheck, TentTree, Camera } from 'lucide-react';
 
 export default function AboutSection() {
   const points = [
@@ -12,7 +12,7 @@ export default function AboutSection() {
       text: 'Pemandu berpengalaman mendampingi setiap keberangkatan',
     },
     {
-      icon: Trees,
+      icon: TentTree,
       text: 'Suasana pedesaan yang sejuk jauh dari kebisingan',
     },
     {
@@ -22,7 +22,7 @@ export default function AboutSection() {
   ];
 
   return (
-    <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6" id="tentang">
+    <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 scroll-mt-16" id="tentang">
       <div className="grid items-center gap-12 lg:grid-cols-2">
         {/* Left: Images Grid & Floating Badge */}
         <div className="relative">
@@ -40,8 +40,12 @@ export default function AboutSection() {
           </div>
 
           {/* Floating badge */}
-          <div className="absolute -bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-[#dce4dd] bg-white px-5 py-3 shadow-xl">
-            <Waves className="h-5 w-5 text-[#247844]" />
+          <div className="absolute -bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[#dce4dd] bg-white px-5 py-3 shadow-xl">
+            <img
+              src="/images/logo-sukan.png"
+              alt="Logo Sukan River Tubing"
+              className="h-8 w-8 object-contain shrink-0"
+            />
             <div className="text-sm">
               <p className="font-bold leading-none text-[#18251c]">Sungai Sukan</p>
               <p className="mt-0.5 text-xs text-[#5d6a61]">Panembangan, Banyumas</p>

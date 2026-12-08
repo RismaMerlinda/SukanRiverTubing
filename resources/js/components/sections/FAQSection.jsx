@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
-export default function FAQSection() {
+export default function FAQSection({ settings }) {
   const [openIndex, setOpenIndex] = useState(null);
+  const idealGroupSize = Number(settings?.idealGroupSize ?? 7);
 
   const faqs = [
     {
@@ -14,12 +15,12 @@ export default function FAQSection() {
       a: 'Peserta minimal berusia 7 tahun. Anak-anak usia 7–12 tahun wajib didampingi orang tua atau pendamping dewasa dalam satu kelompok keberangkatan.',
     },
     {
-      q: 'Bagaimana sistem kelompok 7 orang bekerja?',
-      a: 'Keberangkatan ideal dikelompokkan 7 orang. Jika pesanan Anda kurang dari 7, Anda bisa memilih menunggu penggabungan dengan peserta lain (membayar sesuai jumlah peserta) atau tetap berangkat dengan pembayaran dihitung 7 orang.',
+      q: `Bagaimana sistem kelompok ${idealGroupSize} orang bekerja?`,
+      a: `Keberangkatan ideal dikelompokkan ${idealGroupSize} orang. Jika pesanan Anda kurang dari ${idealGroupSize}, Anda bisa memilih menunggu penggabungan dengan peserta lain (membayar sesuai jumlah peserta) atau tetap berangkat dengan pembayaran dihitung ${idealGroupSize} orang.`,
     },
     {
       q: 'Metode pembayaran apa saja yang tersedia?',
-      a: 'Tersedia dua metode: Pembayaran Lunas (bayar penuh online melalui payment gateway) atau Bayar di Tempat (tanpa pembayaran online — pembayaran dilakukan langsung di lokasi Sukan River Tubing saat hari H).',
+      a: `Tersedia dua metode: Pembayaran Lunas (transfer bank ${settings?.bankName || 'BCA'}) atau Bayar di Tempat (pembayaran dilakukan langsung di lokasi Sukan River Tubing saat hari H).`,
     },
     {
       q: 'Bagaimana jika cuaca buruk di hari H?',
@@ -36,7 +37,7 @@ export default function FAQSection() {
   };
 
   return (
-    <section className="bg-[#f6f8f6] py-20" id="faq">
+    <section className="bg-[oklch(0.975_0.006_150)] py-20 scroll-mt-16" id="faq">
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
         <div className="mb-10 mx-auto max-w-2xl text-center">
           <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#247844]">FAQ</p>

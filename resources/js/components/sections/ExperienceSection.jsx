@@ -5,7 +5,7 @@ export default function ExperienceSection() {
     {
       src: '/images/gallery-1.jpg',
       alt: 'Persiapan sebelum keberangkatan',
-      className: 'md:row-span-2 md:h-full h-64 md:h-[416px]',
+      className: 'h-64 md:h-[432px]',
     },
     {
       src: '/images/gallery-2.jpg',
@@ -35,7 +35,7 @@ export default function ExperienceSection() {
   ];
 
   return (
-    <section className="bg-[#f6f8f6] py-20">
+    <section className="bg-[oklch(0.975_0.006_150)] py-20">
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
         <div className="mb-10 mx-auto max-w-2xl text-center">
           <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#247844]">Pengalaman</p>
@@ -52,7 +52,7 @@ export default function ExperienceSection() {
             <div
               key={idx}
               className={`group relative overflow-hidden rounded-2xl shadow-md ${
-                idx === 0 ? 'md:row-span-2' : ''
+                idx === 0 ? 'col-span-2 md:col-span-1 md:row-span-2 md:h-full' : ''
               }`}
             >
               <img

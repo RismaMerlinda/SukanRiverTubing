@@ -1,12 +1,14 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Waves, MapPin, Phone, Clock, ShieldCheck } from 'lucide-react';
+import { Waves, MapPin, Phone, Clock } from 'lucide-react';
 
-export default function Footer({ onOpenBooking }) {
+export default function Footer({ onOpenBooking, settings }) {
   const navigate = useNavigate();
+  const locationText = settings?.location || 'Desa Panembangan, Kec. Cilongok, Kab. Banyumas, Jawa Tengah';
+  const whatsappText = settings?.whatsapp || '081234567890';
 
   return (
-    <footer className="mt-auto bg-[#183625] text-emerald-50/90">
+    <footer className="mt-auto bg-[oklch(0.27_0.04_158)] text-emerald-50/90">
       <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-3">
         {/* Column 1: Brand & About */}
         <div>
@@ -15,8 +17,12 @@ export default function Footer({ onOpenBooking }) {
             className="flex items-center gap-2.5 text-left cursor-pointer"
             aria-label="Beranda Sukan River Tubing"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl shadow-sm bg-emerald-400/20 text-emerald-200">
-              <Waves className="h-5.5 w-5.5" />
+            <span className="flex h-11 w-11 items-center justify-center shrink-0">
+              <img
+                src="/images/logo-sukan.png"
+                alt="Logo Sukan River Tubing"
+                className="h-11 w-11 object-contain drop-shadow-sm"
+              />
             </span>
             <span className="leading-tight">
               <span className="block font-extrabold tracking-tight text-white">Sukan River Tubing</span>
@@ -66,11 +72,11 @@ export default function Footer({ onOpenBooking }) {
           <ul className="space-y-3 text-sm text-emerald-100/80">
             <li className="flex items-start gap-2.5">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-              <span>Desa Panembangan, Kec. Cilongok, Kab. Banyumas, Jawa Tengah</span>
+              <span>{locationText}</span>
             </li>
             <li className="flex items-start gap-2.5">
               <Phone className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-              <span>0812-2710-8910 (WhatsApp)</span>
+              <span>{whatsappText} (WhatsApp)</span>
             </li>
             <li className="flex items-start gap-2.5">
               <Clock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
@@ -109,13 +115,6 @@ export default function Footer({ onOpenBooking }) {
               </button>
             </li>
           </ul>
-          <button
-            onClick={() => navigate('/admin/login')}
-            className="mt-6 inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-emerald-100/70 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Login Admin</span>
-          </button>
         </div>
       </div>
 
@@ -125,7 +124,7 @@ export default function Footer({ onOpenBooking }) {
           <p>© 2026 Sukan River Tubing · Desa Panembangan, Banyumas</p>
           <p className="flex items-center gap-1.5">
             <Waves className="h-3.5 w-3.5" />
-            <span>Prototipe Sistem Reservasi</span>
+            <span>Sistem Reservasi Resmi</span>
           </p>
         </div>
       </div>

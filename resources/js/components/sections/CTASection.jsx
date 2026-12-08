@@ -14,7 +14,7 @@ export default function CTASection({ onOpenBooking }) {
         className="absolute inset-0 h-full w-full object-cover"
       />
       {/* Dark Forest Gradient */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#183625]/92 to-[#1d422f]/65"></div>
+      <div className="absolute inset-0 bg-gradient-to-r from-[oklch(0.25_0.04_158/0.92)] to-[oklch(0.30_0.05_152/0.65)]"></div>
 
       <div className="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-6 px-4 py-20 text-white sm:px-6">
         <div className="max-w-xl">
@@ -42,9 +42,9 @@ export default function CTASection({ onOpenBooking }) {
           </button>
         </div>
 
-        <p className="flex items-center gap-1.5 text-xs text-emerald-100/60">
+        <p className="flex items-center gap-1.5 text-xs text-emerald-100/75">
           <Info className="h-3.5 w-3.5" />
-          <span>Prototipe — pembayaran melalui simulasi payment gateway</span>
+          <span>Pembayaran tersedia via transfer bank resmi atau bayar langsung di lokasi.</span>
         </p>
       </div>
     </section>

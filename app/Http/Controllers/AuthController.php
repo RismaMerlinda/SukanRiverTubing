@@ -7,7 +7,6 @@ use App\Services\JwtService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -17,18 +16,37 @@ class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required|string',
-        ]);
+        $identifier = trim((string) (
+            $request->input('login')
+            ?? $request->input('email')
+            ?? $request->input('username')
+            ?? ''
+        ));
+        $password = (string) ($request->input('password') ?? '');
 
-        $admin = Admin::where('email', $validated['email'])->first();
-
-        if (!$admin || !Hash::check($validated['password'], $admin->password)) {
+        if ($identifier === '' || $password === '') {
             return response()->json([
                 'success' => false,
-                'message' => 'Email atau password yang Anda masukkan salah.',
+                'message' => 'Username atau email dan password wajib diisi.',
+            ], 422);
+        }
+
+        $admin = Admin::where('email', $identifier)
+            ->orWhere('username', $identifier)
+            ->first();
+
+        if (!$admin || !Hash::check($password, $admin->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Username/email atau password yang Anda masukkan salah.',
             ], 401);
+        }
+
+        if (!$admin->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya akun admin yang diizinkan masuk.',
+            ], 403);
         }
 
         $tokenData = $this->jwtService->generateToken($admin);
@@ -61,8 +79,10 @@ class AuthController extends Controller
             'success' => true,
             'data' => [
                 'id' => $admin->id,
+                'username' => $admin->username,
                 'email' => $admin->email,
                 'name' => $admin->name,
+                'role' => $admin->role ?? 'admin',
             ],
         ]);
     }

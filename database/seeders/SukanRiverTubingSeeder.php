@@ -18,9 +18,11 @@ class SukanRiverTubingSeeder extends Seeder
         if (Admin::count() === 0) {
             Admin::create([
                 'id' => (string) Str::uuid(),
+                'username' => 'admin',
                 'email' => 'admin@sukanrivertubing.com',
                 'password' => Hash::make('admin123'),
                 'name' => 'Admin Sukan',
+                'role' => 'admin',
             ]);
         }
 

@@ -35,12 +35,27 @@ class JwtAdminMiddleware
             ], Response::HTTP_UNAUTHORIZED);
         }
 
+        $payloadRole = strtolower((string) ($payload->role ?? ''));
+        if (!in_array($payloadRole, ['admin', 'super_admin'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya admin yang memiliki izin akses.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $admin = Admin::find($payload->sub);
         if (!$admin) {
             return response()->json([
                 'success' => false,
                 'message' => 'Pengguna admin tidak ditemukan.',
             ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if (!$admin->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Akun ini tidak memiliki role admin.',
+            ], Response::HTTP_FORBIDDEN);
         }
 
         // Attach authenticated admin and token to the request
