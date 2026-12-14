@@ -10,6 +10,7 @@ use App\Models\Schedule;
 use App\Models\SlotHold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class PaymentService
 {
@@ -53,9 +54,21 @@ class PaymentService
     {
         $result = DB::transaction(function () use ($paymentId, $data) {
             $payment = Payment::where('id', $paymentId)->lockForUpdate()->firstOrFail();
+
+            if ($payment->payment_status === 'PAID' || (int) $payment->remaining_amount <= 0) {
+                throw new InvalidArgumentException('Pembayaran ini sudah berstatus LUNAS.');
+            }
+
             $amount = (int) $data['amount'];
+            if ($amount <= 0) {
+                throw new InvalidArgumentException('Nominal pembayaran harus lebih dari 0.');
+            }
+            if ($amount > (int) $payment->remaining_amount) {
+                throw new InvalidArgumentException('Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format((int) $payment->remaining_amount, 0, ',', '.') . ').');
+            }
+
             $type = $data['type'] ?? 'PELUNASAN';
-            $trxCode = $data['transaction_code'] ?? ('COD-' . strtoupper(Str::random(8)));
+            $trxCode = $data['transaction_code'] ?? ($payment->order_id ?: ('COD-' . strtoupper(Str::random(8))));
 
             PaymentHistory::create([
                 'id' => (string) Str::uuid(),
@@ -68,7 +81,7 @@ class PaymentService
 
             $payment->amount_paid += $amount;
             $payment->remaining_amount = max(0, $payment->total_amount - $payment->amount_paid);
-            $payment->payment_type = $payment->payment_type ?: ($payment->payment_method === 'ONSITE' ? 'cash_onsite' : 'manual');
+            $payment->payment_type = $payment->payment_type ?: ($payment->payment_method === 'ONSITE' ? 'cash_onsite' : 'manual_transfer');
 
             if ($payment->remaining_amount <= 0) {
                 $payment->payment_status = 'PAID';
@@ -79,14 +92,17 @@ class PaymentService
 
             $payment->save();
 
-            // Sync payment_transactions if present
+            // Sync payment_transactions if present (or match by reservation_id)
+            $txUpdate = [
+                'payment_status' => $payment->payment_status,
+                'transaction_status' => $payment->payment_status === 'PAID' ? 'settlement' : 'partial',
+                'payment_type' => $payment->payment_type,
+                'paid_at' => $payment->paid_at,
+            ];
             if ($payment->order_id) {
-                PaymentTransaction::where('order_id', $payment->order_id)->update([
-                    'payment_status' => $payment->payment_status,
-                    'transaction_status' => $payment->payment_status === 'PAID' ? 'settlement' : 'partial',
-                    'payment_type' => $payment->payment_type,
-                    'paid_at' => $payment->paid_at,
-                ]);
+                PaymentTransaction::where('order_id', $payment->order_id)->update($txUpdate);
+            } else {
+                PaymentTransaction::where('reservation_id', $payment->reservation_id)->update($txUpdate);
             }
 
             $reservation = Reservation::where('id', $payment->reservation_id)->lockForUpdate()->first();
@@ -96,12 +112,14 @@ class PaymentService
                 if (in_array($reservation->reservation_status, ['MENUNGGU_PEMBAYARAN', 'TERKONFIRMASI'], true)) {
                     $reservation->reservation_status = 'TERKONFIRMASI';
                     $reservation->confirmed_at = $reservation->confirmed_at ?? now();
+                    $reservation->hold_expires_at = null;
                     $reservation->save();
                 }
 
                 $hold = SlotHold::where('reservation_id', $reservation->id)->lockForUpdate()->first();
                 if ($hold) {
                     $hold->status = 'CONFIRMED';
+                    $hold->expires_at = null;
                     $hold->save();
                 }
 

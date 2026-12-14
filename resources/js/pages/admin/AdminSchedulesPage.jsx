@@ -7,6 +7,8 @@ export default function AdminSchedulesPage() {
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState(null);
+  const [editForm, setEditForm] = useState({ capacity: 7, status: 'AKTIF' });
   const [form, setForm] = useState({
     date: new Date().toISOString().split('T')[0],
     time: '08:00',
@@ -57,6 +59,26 @@ export default function AdminSchedulesPage() {
       loadSchedules();
     } catch (err) {
       alert(err.response?.data?.message || 'Gagal menghapus');
+    }
+  };
+
+  const openEditModal = (s) => {
+    setEditingSchedule(s);
+    setEditForm({
+      capacity: s.capacity ?? 7,
+      status: s.status || 'AKTIF',
+    });
+  };
+
+  const handleUpdate = async (e) => {
+    e.preventDefault();
+    if (!editingSchedule) return;
+    try {
+      await AdminService.updateSchedule(editingSchedule.id, editForm);
+      setEditingSchedule(null);
+      loadSchedules();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Gagal memperbarui jadwal');
     }
   };
 
@@ -119,7 +141,9 @@ export default function AdminSchedulesPage() {
                     <td className="py-3.5 px-4 font-bold text-[#18251c] whitespace-nowrap">{s.available} Slot</td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                        s.is_full
+                        s.status === 'TIDAK_AKTIF'
+                          ? 'bg-gray-100 text-gray-600'
+                          : s.is_full
                           ? 'bg-red-100 text-[#e40014]'
                           : 'bg-[#e5f2ea] text-[#247844]'
                       }`}>
@@ -127,6 +151,13 @@ export default function AdminSchedulesPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <button
+                        onClick={() => openEditModal(s)}
+                        className="p-1.5 rounded-lg text-[#247844] hover:bg-[#e5f2ea] cursor-pointer mr-1"
+                        title="Edit Kapasitas & Status"
+                      >
+                        <Edit2 className="w-4.5 h-4.5" />
+                      </button>
                       <button
                         onClick={() => handleDelete(s.id)}
                         className="p-1.5 rounded-lg text-[#e40014] hover:bg-red-50 cursor-pointer"
@@ -205,6 +236,65 @@ export default function AdminSchedulesPage() {
                   className="px-4 py-2 rounded-xl bg-[#247844] text-white font-semibold"
                 >
                   Simpan Slot
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Edit Slot */}
+      {editingSchedule && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[#dce4dd] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#dce4dd] bg-[#fcfefc]">
+              <h3 className="text-sm font-bold text-[#18251c]">
+                Edit Slot {editingSchedule.date} ({editingSchedule.time} WIB)
+              </h3>
+              <button onClick={() => setEditingSchedule(null)} className="p-1 text-[#5d6a61] hover:bg-[#ecf2ed] rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdate} className="p-6 space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-[#18251c] mb-1">
+                  Kapasitas Maksimal (Terisi: {editingSchedule.booked || 0} org, Maks 7)
+                </label>
+                <input
+                  type="number"
+                  min={Math.max(1, editingSchedule.booked || 0)}
+                  max="7"
+                  value={editForm.capacity}
+                  onChange={(e) => setEditForm({ ...editForm, capacity: Math.min(7, Math.max(1, parseInt(e.target.value, 10) || 1)) })}
+                  required
+                  className="w-full text-xs rounded-xl border border-[#dce4dd] px-3 py-2 text-[#18251c]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#18251c] mb-1">Status Slot</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                  className="w-full text-xs rounded-xl border border-[#dce4dd] px-3 py-2 text-[#18251c]"
+                >
+                  <option value="AKTIF">AKTIF</option>
+                  <option value="PENUH">PENUH</option>
+                  <option value="TIDAK_AKTIF">TIDAK_AKTIF (Tutup Sesi)</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSchedule(null)}
+                  className="px-3 py-2 rounded-xl border border-[#dce4dd] text-[#5d6a61]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#247844] text-white font-semibold"
+                >
+                  Simpan Perubahan
                 </button>
               </div>
             </form>

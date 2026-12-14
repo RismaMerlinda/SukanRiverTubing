@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { PublicService } from '../services/api';
 
-export default function ChangeRequestModal({ isOpen, onClose, reservation }) {
+export default function ChangeRequestModal({ isOpen, onClose, reservation, onSubmitted }) {
   const [type, setType] = useState('RESCHEDULE');
   const [requestedChange, setRequestedChange] = useState('');
   const [reason, setReason] = useState('');
@@ -32,6 +32,9 @@ export default function ChangeRequestModal({ isOpen, onClose, reservation }) {
 
       if (res.data?.success) {
         setSuccess(true);
+        if (onSubmitted) {
+          onSubmitted();
+        }
       } else {
         setErrorMsg(res.data?.message || 'Gagal mengirim permohonan.');
       }

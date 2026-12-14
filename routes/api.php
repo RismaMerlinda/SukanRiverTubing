@@ -29,8 +29,9 @@ Route::get('/reservations/{code}/ticket', [ReservationController::class, 'downlo
 Route::post('/reservations/{code}/verify-payment', [MidtransController::class, 'verifyByReservationCode']);
 Route::post('/change-requests', [ReservationController::class, 'changeRequest']);
 
-// Midtrans Public Config & Webhook Notification
+// Midtrans Public Config, Core API Charge & Webhook Notification
 Route::get('/payments/midtrans/config', [MidtransController::class, 'config']);
+Route::post('/payments/midtrans/charge', [MidtransController::class, 'charge']);
 Route::post('/payments/midtrans/notification', [MidtransController::class, 'notification']);
 
 // Real-Time SSE & Polling Fallback

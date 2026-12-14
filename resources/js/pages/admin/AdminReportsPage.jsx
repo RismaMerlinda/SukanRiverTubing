@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AdminService } from '../../services/api';
+import { useRealtime } from '../../contexts/RealtimeContext';
 import { BarChart3, Printer, Download, TrendingUp, Users, DollarSign } from 'lucide-react';
 
 export default function AdminReportsPage() {
@@ -7,13 +8,9 @@ export default function AdminReportsPage() {
   const [honors, setHonors] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [statsRes, honorsRes] = await Promise.all([
         AdminService.getStats(),
         AdminService.getGuideHonors(),
@@ -23,11 +20,26 @@ export default function AdminReportsPage() {
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
-  const totalHonorExpense = honors.reduce((sum, h) => sum + (h.rate || 0), 0);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useRealtime(
+    ['payment.updated', 'reservation.confirmed', 'reservation.cancelled', 'reservation.expired'],
+    () => {
+      loadData(true);
+    }
+  );
+
+  const activeHonors = honors.filter(
+    (h) => h.payment_status !== 'DIBATALKAN' && h.assignment_status !== 'DIBATALKAN'
+  );
+  const completedHonors = activeHonors.filter((h) => h.assignment_status === 'SELESAI');
+  const totalHonorExpense = activeHonors.reduce((sum, h) => sum + (h.rate || 0), 0);
   const grossIncome = stats?.total_revenue || 0;
   const netIncome = Math.max(0, grossIncome - totalHonorExpense);
 
@@ -66,7 +78,7 @@ export default function AdminReportsPage() {
           <div className="text-2xl font-black text-[#e40014] mt-1">
             Rp {Number(totalHonorExpense).toLocaleString('id-ID')}
           </div>
-          <span className="text-xs text-[#5d6a61] mt-1 block">Dari {honors.length} sesi penugasan</span>
+          <span className="text-xs text-[#5d6a61] mt-1 block">Dari {activeHonors.length} sesi penugasan</span>
         </div>
 
         <div className="p-5 rounded-2xl bg-white border border-[#dce4dd] shadow-xs">
@@ -96,7 +108,7 @@ export default function AdminReportsPage() {
           </div>
           <div className="p-4 bg-[#fcfefc] rounded-xl border border-[#dce4dd]">
             <span className="text-xs text-[#5d6a61]">Kloter Pengarungan Selesai</span>
-            <p className="text-xl font-bold text-blue-600 mt-1">{honors.length} Kloter</p>
+            <p className="text-xl font-bold text-blue-600 mt-1">{completedHonors.length} Kloter</p>
           </div>
         </div>
       </div>

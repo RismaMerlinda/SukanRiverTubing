@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\ScheduleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 
 class ScheduleController extends Controller
 {
@@ -16,7 +17,8 @@ class ScheduleController extends Controller
     {
         $date = $request->query('date');
         $month = $request->query('month');
-        $schedules = $this->scheduleService->getActiveSchedules($date, $month);
+        $isAdmin = (bool) $request->attributes->get('admin');
+        $schedules = $this->scheduleService->getActiveSchedules($date, $month, $isAdmin);
 
         return response()->json([
             'success' => true,
@@ -29,7 +31,8 @@ class ScheduleController extends Controller
     public function calendarSummary(Request $request): JsonResponse
     {
         $month = $request->query('month', now()->format('Y-m'));
-        $summary = $this->scheduleService->getCalendarSummary($month);
+        $isAdmin = (bool) $request->attributes->get('admin');
+        $summary = $this->scheduleService->getCalendarSummary($month, $isAdmin);
 
         return response()->json([
             'success' => true,
@@ -65,13 +68,20 @@ class ScheduleController extends Controller
             'status' => 'nullable|string|in:AKTIF,PENUH,TIDAK_AKTIF',
         ]);
 
-        $schedule = $this->scheduleService->createSchedule($validated);
+        try {
+            $schedule = $this->scheduleService->createSchedule($validated);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Jadwal berhasil ditambahkan.',
-            'data' => $schedule,
-        ], 201);
+            return response()->json([
+                'success' => true,
+                'message' => 'Jadwal berhasil ditambahkan.',
+                'data' => $schedule,
+            ], 201);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -83,22 +93,36 @@ class ScheduleController extends Controller
             'status' => 'sometimes|required|string|in:AKTIF,PENUH,TIDAK_AKTIF',
         ]);
 
-        $schedule = $this->scheduleService->updateSchedule($id, $validated);
+        try {
+            $schedule = $this->scheduleService->updateSchedule($id, $validated);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Jadwal berhasil diperbarui.',
-            'data' => $schedule,
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Jadwal berhasil diperbarui.',
+                'data' => $schedule,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function destroy(string $id): JsonResponse
     {
-        $this->scheduleService->deleteSchedule($id);
+        try {
+            $this->scheduleService->deleteSchedule($id);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Jadwal berhasil dihapus.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Jadwal berhasil dihapus.',
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 }

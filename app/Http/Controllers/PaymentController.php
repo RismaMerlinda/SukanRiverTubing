@@ -9,6 +9,7 @@ use App\Services\PaymentService;
 use App\Services\WhatsAppService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 
 class PaymentController extends Controller
 {
@@ -68,13 +69,20 @@ class PaymentController extends Controller
             'note' => 'nullable|string',
         ]);
 
-        $payment = $this->paymentService->recordPayment($id, $validated);
+        try {
+            $payment = $this->paymentService->recordPayment($id, $validated);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Pembayaran berhasil diverifikasi & dicatat.',
-            'data' => $payment,
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Pembayaran berhasil diverifikasi & dicatat.',
+                'data' => $payment,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function verifyCod(Request $request, string $id): JsonResponse
@@ -87,17 +95,24 @@ class PaymentController extends Controller
             ], 422);
         }
 
-        $updated = $this->paymentService->recordPayment($id, [
-            'amount' => max(1, (int) $payment->remaining_amount),
-            'type' => 'PELUNASAN',
-            'note' => $request->input('note', 'Pembayaran COD diverifikasi tunai di loket Panembangan oleh admin.'),
-        ]);
+        try {
+            $updated = $this->paymentService->recordPayment($id, [
+                'amount' => max(1, (int) $payment->remaining_amount),
+                'type' => 'PELUNASAN',
+                'note' => $request->input('note', 'Pembayaran COD diverifikasi tunai di loket Panembangan oleh admin.'),
+            ]);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Pembayaran COD berhasil diverifikasi LUNAS.',
-            'data' => $updated,
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Pembayaran COD berhasil diverifikasi LUNAS.',
+                'data' => $updated,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function retryNotification(string $id): JsonResponse

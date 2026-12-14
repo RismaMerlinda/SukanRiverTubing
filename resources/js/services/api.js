@@ -40,6 +40,7 @@ export const PublicService = {
   getSettings: () => api.get('/settings'),
   getPublicSummary: () => api.get('/public-summary'),
   getMidtransConfig: () => api.get('/payments/midtrans/config'),
+  chargeMidtrans: (data) => api.post('/payments/midtrans/charge', data),
   createReservation: (data) => api.post('/reservations', data),
   verifyPayment: (code) => api.post(`/reservations/${encodeURIComponent(code)}/verify-payment`),
   checkReservation: (query) => api.get('/reservations/check', { params: { query } }),
@@ -94,7 +95,8 @@ export const AdminService = {
 
   // Change requests
   getChangeRequests: () => api.get('/admin/change-requests'),
-  updateChangeRequest: (id, status, adminNote) => api.patch(`/admin/change-requests/${id}`, { status, admin_note: adminNote }),
+  updateChangeRequest: (id, status, adminNote, extra = {}) =>
+    api.patch(`/admin/change-requests/${id}`, { status, admin_note: adminNote, ...extra }),
 
   // Settings
   getSettings: () => api.get('/admin/settings'),

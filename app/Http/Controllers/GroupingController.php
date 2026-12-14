@@ -29,7 +29,14 @@ class GroupingController extends Controller
             'schedule_id' => 'required|uuid|exists:schedules,id',
         ]);
 
-        $group = $this->groupingService->createGroup($validated['schedule_id']);
+        try {
+            $group = $this->groupingService->createGroup($validated['schedule_id']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,
@@ -45,7 +52,14 @@ class GroupingController extends Controller
             'reservation_id' => 'required|uuid|exists:reservations,id',
         ]);
 
-        $member = $this->groupingService->addMember($validated['group_id'], $validated['reservation_id']);
+        try {
+            $member = $this->groupingService->addMember($validated['group_id'], $validated['reservation_id']);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,

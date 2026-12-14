@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\MidtransGatewayException;
 use App\Models\Reservation;
 use App\Services\MidtransService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Throwable;
 
 class MidtransController extends Controller
@@ -25,6 +27,56 @@ class MidtransController extends Controller
             'success' => true,
             'data' => $this->midtrans->getClientConfig(),
         ]);
+    }
+
+    /**
+     * Charge an online reservation via Midtrans Core API (/v2/charge).
+     * POST /api/payments/midtrans/charge
+     */
+    public function charge(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reservation_code' => 'required|string|max:40',
+            'channel' => 'required|string|in:' . implode(',', array_keys(MidtransService::CORE_API_CHANNELS)),
+        ]);
+
+        $reservation = Reservation::with(['schedule', 'payment', 'latestTransaction', 'slotHold', 'notificationLogs'])
+            ->where('reservation_code', trim($validated['reservation_code']))
+            ->first();
+
+        if (!$reservation) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Reservasi tidak ditemukan.',
+            ], 404);
+        }
+
+        try {
+            $result = $this->midtrans->chargeCoreApi($reservation, $validated['channel']);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Instruksi pembayaran berhasil dibuat.',
+                'data' => $result,
+            ]);
+        } catch (MidtransGatewayException $e) {
+            return response()->json([
+                'success' => false,
+                'error_code' => $e->getErrorType(),
+                'retryable' => $e->isRetryable(),
+                'message' => $e->getMessage(),
+            ], $e->getHttpStatus());
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Gagal memproses metode pembayaran.',
+            ], 500);
+        }
     }
 
     /**

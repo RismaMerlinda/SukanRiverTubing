@@ -35,6 +35,14 @@ class ReservationService
         $isOnsite = in_array($rawMethod, ['ONSITE', 'COD'], true);
         $paymentMethod = $isOnsite ? 'ONSITE' : 'MIDTRANS';
 
+        if (!$isOnsite && !$this->midtrans->isConfigured()) {
+            throw new MidtransGatewayException(
+                'MIDTRANS_SERVER_KEY belum dikonfigurasi pada environment (.env).',
+                'NOT_CONFIGURED',
+                422
+            );
+        }
+
         // Release any expired holds on this schedule before allocating slots
         $this->slotCapacity->releaseExpiredHolds($data['schedule_id']);
 
@@ -43,6 +51,10 @@ class ReservationService
             $schedule = Schedule::where('id', $data['schedule_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($schedule->status === 'TIDAK_AKTIF') {
+                throw new InvalidArgumentException('Sesi keberangkatan ini sedang ditutup / tidak aktif.');
+            }
 
             $maxCapacity = min(7, max(1, (int) ($schedule->capacity ?: 7)));
             $requestedCount = (int) $data['participant_count'];
@@ -174,8 +186,9 @@ class ReservationService
         $schedule = $created['schedule'];
 
         $snapData = null;
+        $checkoutMode = strtolower((string) ($data['checkout_mode'] ?? 'snap'));
 
-        if (!$isOnsite) {
+        if (!$isOnsite && $checkoutMode !== 'core_api') {
             try {
                 $snapData = $this->midtrans->createSnapTransaction($reservation, $transaction);
             } catch (Throwable $e) {
@@ -296,11 +309,16 @@ class ReservationService
 
     public function updateStatus(string $id, string $status, ?int $actualParticipants = null): Reservation
     {
-        $reservation = DB::transaction(function () use ($id, $status, $actualParticipants) {
+        $syncResult = DB::transaction(function () use ($id, $status, $actualParticipants) {
             $reservation = Reservation::where('id', $id)->lockForUpdate()->firstOrFail();
+            $previousStatus = $reservation->reservation_status;
             $reservation->reservation_status = $status;
-            if ($status === 'TERKONFIRMASI' && !$reservation->confirmed_at) {
-                $reservation->confirmed_at = now();
+
+            if ($status === 'TERKONFIRMASI') {
+                if (!$reservation->confirmed_at) {
+                    $reservation->confirmed_at = now();
+                }
+                $reservation->hold_expires_at = null;
             }
             if ($actualParticipants !== null) {
                 $reservation->actual_participant_count = $actualParticipants;
@@ -311,6 +329,7 @@ class ReservationService
             if ($hold) {
                 if (in_array($status, ['TERKONFIRMASI', 'SELESAI'], true)) {
                     $hold->status = 'CONFIRMED';
+                    $hold->expires_at = null;
                 } elseif (in_array($status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
                     $hold->status = 'RELEASED';
                     $hold->released_at = now();
@@ -318,13 +337,54 @@ class ReservationService
                 $hold->save();
             }
 
+            $paymentUpdated = false;
+            if (in_array($status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
+                $payment = Payment::where('reservation_id', $reservation->id)->lockForUpdate()->first();
+                if ($payment && in_array($payment->payment_status, ['UNPAID', 'PENDING', 'PARTIAL'], true)) {
+                    $payment->payment_status = $status === 'KADALUARSA' ? 'EXPIRED' : 'CANCELLED';
+                    $payment->save();
+                    $paymentUpdated = true;
+                }
+
+                PaymentTransaction::where('reservation_id', $reservation->id)
+                    ->whereIn('payment_status', ['UNPAID', 'PENDING', 'PARTIAL'])
+                    ->update([
+                        'payment_status' => $status === 'KADALUARSA' ? 'EXPIRED' : 'CANCELLED',
+                        'transaction_status' => $status === 'KADALUARSA' ? 'expire' : 'cancel',
+                    ]);
+            }
+
             $schedule = Schedule::where('id', $reservation->schedule_id)->lockForUpdate()->first();
             if ($schedule) {
                 $this->slotCapacity->syncScheduleStatus($schedule);
             }
 
-            return $reservation;
+            return [
+                'reservation' => $reservation,
+                'became_confirmed' => $previousStatus !== 'TERKONFIRMASI' && $status === 'TERKONFIRMASI',
+                'payment_updated' => $paymentUpdated,
+            ];
         });
+
+        /** @var Reservation $reservation */
+        $reservation = $syncResult['reservation'];
+
+        if ($syncResult['became_confirmed']) {
+            $this->realtime->emit('reservation.confirmed', [
+                'reservation_id' => $reservation->id,
+                'reservation_code' => $reservation->reservation_code,
+                'schedule_id' => $reservation->schedule_id,
+            ], $reservation->schedule_id, $reservation->id);
+        }
+
+        if ($syncResult['payment_updated']) {
+            $this->realtime->emit('payment.updated', [
+                'reservation_id' => $reservation->id,
+                'reservation_code' => $reservation->reservation_code,
+                'reservation_status' => $reservation->reservation_status,
+                'schedule_id' => $reservation->schedule_id,
+            ], $reservation->schedule_id, $reservation->id);
+        }
 
         $schedule = Schedule::find($reservation->schedule_id);
         if ($schedule) {

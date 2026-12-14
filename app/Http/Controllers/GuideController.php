@@ -82,7 +82,14 @@ class GuideController extends Controller
             'participant_count' => 'nullable|integer|min:1',
         ]);
 
-        $assignment = $this->guideService->assignGuide($validated);
+        try {
+            $assignment = $this->guideService->assignGuide($validated);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,

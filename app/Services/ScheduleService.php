@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Reservation;
 use App\Models\Schedule;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class ScheduleService
 {
@@ -13,11 +14,15 @@ class ScheduleService
         protected RealtimeEventService $realtime
     ) {}
 
-    public function getActiveSchedules(?string $date = null, ?string $month = null): array
+    public function getActiveSchedules(?string $date = null, ?string $month = null, bool $includeInactive = false): array
     {
         $this->slotCapacity->releaseExpiredHolds();
 
         $query = Schedule::query();
+
+        if (!$includeInactive) {
+            $query->where('status', '!=', 'TIDAK_AKTIF');
+        }
 
         if ($date) {
             $query->where('date', $date);
@@ -33,15 +38,20 @@ class ScheduleService
         return $schedules->map(fn (Schedule $schedule) => $this->slotCapacity->getScheduleMetrics($schedule))->toArray();
     }
 
-    public function getCalendarSummary(?string $month = null): array
+    public function getCalendarSummary(?string $month = null, bool $includeInactive = false): array
     {
         $this->slotCapacity->releaseExpiredHolds();
 
         $month = $month ?: now()->format('Y-m');
-        $schedules = Schedule::where('date', 'LIKE', "{$month}-%")
+        $query = Schedule::where('date', 'LIKE', "{$month}-%")
             ->orderBy('date')
-            ->orderBy('time')
-            ->get();
+            ->orderBy('time');
+
+        if (!$includeInactive) {
+            $query->where('status', '!=', 'TIDAK_AKTIF');
+        }
+
+        $schedules = $query->get();
 
         $grouped = [];
 
@@ -112,6 +122,14 @@ class ScheduleService
 
     public function createSchedule(array $data): Schedule
     {
+        $exists = Schedule::where('date', $data['date'])
+            ->where('time', $data['time'])
+            ->exists();
+
+        if ($exists) {
+            throw new InvalidArgumentException('Slot jadwal untuk tanggal dan jam tersebut sudah tersedia.');
+        }
+
         $schedule = Schedule::create([
             'id' => (string) Str::uuid(),
             'date' => $data['date'],
@@ -128,10 +146,25 @@ class ScheduleService
     public function updateSchedule(string $id, array $data): Schedule
     {
         $schedule = Schedule::findOrFail($id);
+
         if (isset($data['capacity'])) {
-            $data['capacity'] = min(7, max(1, (int) $data['capacity']));
+            $newCapacity = min(7, max(1, (int) $data['capacity']));
+            $activeBooked = (int) Reservation::where('schedule_id', $schedule->id)
+                ->whereNotIn('reservation_status', SlotCapacityService::INACTIVE_RESERVATION_STATUSES)
+                ->where('late_payment_conflict', false)
+                ->sum('participant_count');
+
+            if ($newCapacity < $activeBooked) {
+                throw new InvalidArgumentException("Kapasitas tidak dapat dikurangi di bawah jumlah peserta terdaftar ({$activeBooked} orang).");
+            }
+            $data['capacity'] = $newCapacity;
         }
+
         $schedule->update($data);
+
+        if ($schedule->status !== 'TIDAK_AKTIF') {
+            $this->slotCapacity->syncScheduleStatus($schedule);
+        }
 
         $this->realtime->emitScheduleCapacity($schedule, $this->slotCapacity->getScheduleMetrics($schedule));
 
@@ -141,6 +174,15 @@ class ScheduleService
     public function deleteSchedule(string $id): void
     {
         $schedule = Schedule::findOrFail($id);
+
+        $hasActiveReservations = Reservation::where('schedule_id', $schedule->id)
+            ->whereNotIn('reservation_status', SlotCapacityService::INACTIVE_RESERVATION_STATUSES)
+            ->exists();
+
+        if ($hasActiveReservations) {
+            throw new InvalidArgumentException('Jadwal tidak dapat dihapus karena masih memiliki reservasi aktif. Ubah status jadwal menjadi TIDAK_AKTIF untuk menutupnya.');
+        }
+
         $schedule->delete();
     }
 }

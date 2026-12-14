@@ -12,6 +12,7 @@ import AdminLayout from './layouts/AdminLayout';
 import LandingPage from './pages/LandingPage';
 import SchedulePage from './pages/SchedulePage';
 import CheckReservationPage from './pages/CheckReservationPage';
+import CheckoutPaymentPage from './pages/CheckoutPaymentPage';
 
 // Admin Pages
 import AdminLoginPage from './pages/admin/AdminLoginPage';
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="/jadwal" element={<PublicLayout><SchedulePage /></PublicLayout>} />
           <Route path="/kapasitas" element={<PublicLayout><SchedulePage /></PublicLayout>} />
           <Route path="/cek-reservasi" element={<PublicLayout><CheckReservationPage /></PublicLayout>} />
+          <Route path="/pembayaran/:code" element={<CheckoutPaymentPage />} />
 
           {/* Admin Login */}
           <Route path="/admin/login" element={<AdminLoginPage />} />

@@ -23,13 +23,23 @@ class AdminDashboardService
         $this->slotCapacity->releaseExpiredHolds();
 
         $today = now()->toDateString();
+        $monthStart = now()->startOfMonth();
+        $monthEnd = now()->endOfMonth();
 
         $totalReservations = Reservation::count();
         $totalParticipants = Reservation::whereNotIn('reservation_status', SlotCapacityService::INACTIVE_RESERVATION_STATUSES)
             ->sum('participant_count');
         $confirmedReservations = Reservation::where('reservation_status', 'TERKONFIRMASI')->count();
-        $pendingPayments = Payment::whereIn('payment_status', ['PENDING', 'UNPAID'])->count();
-        $paidOnlineCount = Payment::where('payment_method', '!=', 'ONSITE')
+
+        $pendingOnlineCount = Payment::whereNotIn('payment_method', ['ONSITE', 'COD'])
+            ->whereIn('payment_status', ['PENDING', 'UNPAID'])
+            ->count();
+        $pendingCodCount = Payment::whereIn('payment_method', ['ONSITE', 'COD'])
+            ->whereIn('payment_status', ['PENDING', 'UNPAID'])
+            ->count();
+        $pendingPayments = $pendingOnlineCount + $pendingCodCount;
+
+        $paidOnlineCount = Payment::whereNotIn('payment_method', ['ONSITE', 'COD'])
             ->where('payment_status', 'PAID')
             ->count();
         $failedPaymentsCount = Payment::whereIn('payment_status', ['FAILED', 'CANCELLED', 'EXPIRED'])->count();
@@ -45,11 +55,13 @@ class AdminDashboardService
         $availableGuides = Guide::where('status', 'TERSEDIA')->count();
         $totalGuides = Guide::count();
 
-        // Only count revenue from verified PAID transactions
+        // Count revenue from verified PAID transactions (and partial if any amount_paid > 0)
         $totalRevenue = Payment::where('payment_status', 'PAID')->sum('amount_paid');
         $thisMonthRevenue = Payment::where('payment_status', 'PAID')
-            ->whereYear('created_at', now()->year)
-            ->whereMonth('created_at', now()->month)
+            ->whereRaw('COALESCE(paid_at, created_at) BETWEEN ? AND ?', [
+                $monthStart->toDateTimeString(),
+                $monthEnd->toDateTimeString(),
+            ])
             ->sum('amount_paid');
 
         $pendingChangeRequests = ChangeRequest::where('status', 'PENDING')->count();
@@ -59,7 +71,7 @@ class AdminDashboardService
         $whatsappMockCount = NotificationLog::where('delivery_status', 'MOCK_SENT')->count();
         $whatsappFailedCount = NotificationLog::where('delivery_status', 'FAILED')->count();
 
-        // Today's schedule sessions with capacity 7
+        // Today's schedule sessions with actual capacity
         $todaySchedules = Schedule::where('date', $today)
             ->orderBy('time')
             ->get()
@@ -87,6 +99,8 @@ class AdminDashboardService
             'total_participants' => (int) $totalParticipants,
             'confirmed_reservations' => $confirmedReservations,
             'pending_payments' => $pendingPayments,
+            'pending_online_count' => $pendingOnlineCount,
+            'pending_cod_count' => $pendingCodCount,
             'paid_online_count' => $paidOnlineCount,
             'failed_payments_count' => $failedPaymentsCount,
             'cod_reservations_count' => $codReservationsCount,

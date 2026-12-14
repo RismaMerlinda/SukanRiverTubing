@@ -32,6 +32,7 @@ class ReservationController extends Controller
             'participant_count' => 'required|integer|min:1|max:7',
             'grouping_option' => 'nullable|string|in:COMPLETE,WAIT_GROUP,DEPART_NOW',
             'payment_method' => 'nullable|string|in:MIDTRANS,FULL_PAYMENT,ONSITE,COD',
+            'checkout_mode' => 'nullable|string|in:snap,core_api',
         ]);
 
         try {

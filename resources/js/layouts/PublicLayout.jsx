@@ -3,6 +3,7 @@ import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 import ReservationModal from '../components/ReservationModal';
 import { PublicService } from '../services/api';
+import { useRealtime } from '../contexts/RealtimeContext';
 
 export default function PublicLayout({ children }) {
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -29,6 +30,13 @@ export default function PublicLayout({ children }) {
   useEffect(() => {
     loadPublicSummary();
   }, [loadPublicSummary]);
+
+  useRealtime(
+    ['payment.updated', 'reservation.confirmed', 'reservation.expired', 'schedule.capacity.updated'],
+    () => {
+      loadPublicSummary();
+    }
+  );
 
   const handleOpenBooking = (scheduleId = null) => {
     setSelectedScheduleId(scheduleId);

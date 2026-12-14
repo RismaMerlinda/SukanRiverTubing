@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AdminService } from '../../services/api';
+import { useRealtime } from '../../contexts/RealtimeContext';
 import { Users2, Plus, UserPlus, Compass, CheckCircle, Clock, ShieldAlert, X } from 'lucide-react';
 
 export default function AdminGroupingPage() {
@@ -20,35 +21,41 @@ export default function AdminGroupingPage() {
   const [showAssignGuide, setShowAssignGuide] = useState(false);
   const [selectedGuideId, setSelectedGuideId] = useState('');
 
-  useEffect(() => {
-    loadAll();
-  }, []);
-
-  const loadAll = async () => {
+  const loadAll = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [groupsRes, schedRes, guidesRes, resRes] = await Promise.all([
         AdminService.getGroups(),
         AdminService.getSchedules(),
         AdminService.getGuides(),
-        AdminService.getReservations({ status: 'TERKONFIRMASI' }),
+        AdminService.getReservations({ status: 'TERKONFIRMASI', per_page: 100 }),
       ]);
 
       if (groupsRes.data?.success) setGroups(groupsRes.data.data);
       if (schedRes.data?.success) setSchedules(schedRes.data.data);
       if (guidesRes.data?.success) setGuides(guidesRes.data.data);
       if (resRes.data?.success) {
-        // filter those waiting for grouping
         setUnassignedReservations(
-          resRes.data.data.filter(r => r.grouping_status === 'MENUNGGU_PENGELOMPOKAN' || !r.group_member)
+          resRes.data.data.filter(r => !r.group_member)
         );
       }
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  useRealtime(
+    ['reservation.confirmed', 'payment.updated', 'schedule.capacity.updated', 'reservation.cancelled'],
+    () => {
+      loadAll(true);
+    }
+  );
 
   const handleCreateGroup = async (e) => {
     e.preventDefault();
@@ -304,11 +311,16 @@ export default function AdminGroupingPage() {
                   className="w-full text-xs rounded-xl border border-[#dce4dd] p-2"
                 >
                   <option value="">-- Pilih Reservasi --</option>
-                  {unassignedReservations.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.reservation_code} — {r.name} ({r.participant_count} orang)
-                    </option>
-                  ))}
+                  {unassignedReservations
+                    .filter((r) => {
+                      const activeGroup = groups.find(g => g.id === activeGroupId);
+                      return !activeGroup || r.schedule_id === activeGroup.schedule_id;
+                    })
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.reservation_code} — {r.name} ({r.participant_count} orang)
+                      </option>
+                    ))}
                 </select>
               </div>
               <div className="flex justify-end gap-2">

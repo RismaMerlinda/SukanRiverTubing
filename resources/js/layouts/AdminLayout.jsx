@@ -151,10 +151,6 @@ export default function AdminLayout({ children }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#e5f2ea] text-[#21432e]">
-              <span className="w-2 h-2 rounded-full bg-[#247844] animate-pulse"></span>
-              Sistem Aktif (JWT Protected)
-            </span>
             <button
               onClick={handleLogout}
               className="text-sm font-medium text-[#5d6a61] hover:text-[#e40014] flex items-center gap-1.5 py-1.5 px-3 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"

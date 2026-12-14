@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Search,
   Calendar,
@@ -10,7 +10,6 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { PublicService } from '../services/api';
-import { loadMidtransSnap } from '../utils/midtransSnap';
 import { useRealtime } from '../contexts/RealtimeContext';
 import ChangeRequestModal from '../components/ChangeRequestModal';
 
@@ -83,6 +82,57 @@ export default function CheckReservationPage() {
     }
   );
 
+  const pendingOnlineCode = React.useMemo(() => {
+    if (!Array.isArray(results)) return null;
+    const match = results.find((item) => {
+      const st = item?.latest_transaction?.payment_status || item?.payment?.payment_status;
+      const method = item?.latest_transaction?.payment_method || item?.payment?.payment_method;
+      return st === 'PENDING' && method === 'MIDTRANS';
+    });
+    return match?.reservation_code || null;
+  }, [results]);
+
+  useEffect(() => {
+    if (!pendingOnlineCode) return undefined;
+
+    let cancelled = false;
+    let timerId = null;
+
+    const pollVerify = async () => {
+      try {
+        await PublicService.verifyPayment(pendingOnlineCode);
+        if (!cancelled) {
+          await runSearch(query || pendingOnlineCode, true);
+        }
+      } catch {
+        // ignore transient error during background poll
+      }
+      if (!cancelled) {
+        timerId = setTimeout(pollVerify, 3000);
+      }
+    };
+
+    timerId = setTimeout(pollVerify, 3000);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        PublicService.verifyPayment(pendingOnlineCode)
+          .then(() => !cancelled && runSearch(query || pendingOnlineCode, true))
+          .catch(() => {});
+      }
+    };
+
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [pendingOnlineCode, query, runSearch]);
+
   const handleSearch = (e) => {
     e.preventDefault();
     runSearch(query);
@@ -91,31 +141,17 @@ export default function CheckReservationPage() {
   const handleVerifyPayment = async (code) => {
     try {
       setVerifyingCode(code);
-      await PublicService.verifyPayment(code);
+      setErrorMsg('');
+      const verifyRes = await PublicService.verifyPayment(code);
+      if (verifyRes.data?.success === false && verifyRes.data?.message) {
+        setErrorMsg(verifyRes.data.message);
+      }
       await runSearch(query || code, true);
-    } catch {
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || 'Gagal memverifikasi status pembayaran ke server. Silakan coba lagi.');
       await runSearch(query || code, true);
     } finally {
       setVerifyingCode(null);
-    }
-  };
-
-  const handleResumeSnap = async (res) => {
-    const token = res?.latest_transaction?.snap_token || res?.payment?.snap_token;
-    if (!token) return;
-    try {
-      const cfgRes = await PublicService.getMidtransConfig();
-      const cfg = cfgRes.data?.data;
-      if (!cfg?.client_key) return;
-      const snap = await loadMidtransSnap(cfg.snap_js_url, cfg.client_key);
-      snap.pay(token, {
-        onSuccess: () => handleVerifyPayment(res.reservation_code),
-        onPending: () => handleVerifyPayment(res.reservation_code),
-        onError: () => handleVerifyPayment(res.reservation_code),
-        onClose: () => handleVerifyPayment(res.reservation_code),
-      });
-    } catch {
-      // ignore
     }
   };
 
@@ -273,14 +309,13 @@ export default function CheckReservationPage() {
 
                         {isPendingOnline && (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => handleResumeSnap(res)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#247844] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e663a] cursor-pointer"
+                            <Link
+                              to={`/pembayaran/${encodeURIComponent(res.reservation_code)}`}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#247844] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e663a]"
                             >
                               <CreditCard className="w-3.5 h-3.5" />
                               <span>Bayar Sekarang</span>
-                            </button>
+                            </Link>
                             <button
                               type="button"
                               onClick={() => handleVerifyPayment(res.reservation_code)}
@@ -292,6 +327,36 @@ export default function CheckReservationPage() {
                             </button>
                           </>
                         )}
+                      </div>
+                    </div>
+                  )}
+
+                  {Array.isArray(res.change_requests) && res.change_requests.length > 0 && (
+                    <div className="p-4 bg-[#fcfefc] rounded-xl border border-[#dce4dd] space-y-2.5">
+                      <span className="text-xs font-bold text-[#18251c] block">Riwayat Permohonan Perubahan:</span>
+                      <div className="space-y-2">
+                        {res.change_requests.map((cr) => (
+                          <div key={cr.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-white border border-[#dce4dd] text-xs">
+                            <div className="space-y-0.5">
+                              <span className="font-bold text-[#18251c]">
+                                {cr.type === 'RESCHEDULE' ? 'Pindah Jadwal' : cr.type === 'CHANGE_PARTICIPANTS' ? 'Ubah Jumlah Peserta' : 'Pembatalan'}
+                              </span>
+                              <p className="text-[#5d6a61]">{cr.requested_change}</p>
+                              {cr.admin_note && (
+                                <p className="text-[11px] text-[#21432e] font-medium">Catatan Admin: {cr.admin_note}</p>
+                              )}
+                            </div>
+                            <span className={`self-start sm:self-center px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                              cr.status === 'APPROVED'
+                                ? 'bg-[#e5f2ea] text-[#247844]'
+                                : cr.status === 'REJECTED'
+                                ? 'bg-red-100 text-[#e40014]'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {cr.status === 'APPROVED' ? 'Disetujui' : cr.status === 'REJECTED' ? 'Ditolak' : 'Menunggu Tinjauan'}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
@@ -316,6 +381,9 @@ export default function CheckReservationPage() {
         isOpen={!!selectedResForChange}
         onClose={() => setSelectedResForChange(null)}
         reservation={selectedResForChange}
+        onSubmitted={() => {
+          if (query.trim()) runSearch(query, true);
+        }}
       />
     </div>
   );

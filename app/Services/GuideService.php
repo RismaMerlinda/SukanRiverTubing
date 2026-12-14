@@ -16,12 +16,20 @@ class GuideService
 
     public function createGuide(array $data): Guide
     {
-        $count = Guide::count() + 1;
-        $guideCode = sprintf('G-%03d', $count);
+        if (!empty($data['guide_code'])) {
+            $guideCode = $data['guide_code'];
+        } else {
+            $seq = Guide::count() + 1;
+            $guideCode = sprintf('G-%03d', $seq);
+            while (Guide::where('guide_code', $guideCode)->exists()) {
+                $seq++;
+                $guideCode = sprintf('G-%03d', $seq);
+            }
+        }
 
         return Guide::create([
             'id' => (string) Str::uuid(),
-            'guide_code' => $data['guide_code'] ?? $guideCode,
+            'guide_code' => $guideCode,
             'name' => $data['name'],
             'phone' => $data['phone'],
             'rate' => $data['rate'] ?? 100000,
@@ -46,7 +54,28 @@ class GuideService
     public function assignGuide(array $data): GuideAssignment
     {
         return DB::transaction(function () use ($data) {
-            $guide = Guide::findOrFail($data['guide_id']);
+            $guide = Guide::lockForUpdate()->findOrFail($data['guide_id']);
+
+            if ($guide->status === 'TIDAK_AKTIF') {
+                throw new \InvalidArgumentException('Pemandu berstatus TIDAK_AKTIF tidak dapat ditugaskan.');
+            }
+
+            $duplicateSchedule = GuideAssignment::where('guide_id', $guide->id)
+                ->where('schedule_id', $data['schedule_id'])
+                ->where('assignment_status', 'DITUGASKAN')
+                ->exists();
+
+            if ($duplicateSchedule) {
+                throw new \InvalidArgumentException('Pemandu ini sudah ditugaskan pada jadwal yang sama.');
+            }
+
+            $groupAlreadyAssigned = GuideAssignment::where('group_id', $data['group_id'])
+                ->where('assignment_status', 'DITUGASKAN')
+                ->exists();
+
+            if ($groupAlreadyAssigned) {
+                throw new \InvalidArgumentException('Kloter ini sudah memiliki pemandu yang aktif bertugas.');
+            }
 
             $assignment = GuideAssignment::create([
                 'id' => (string) Str::uuid(),
@@ -79,14 +108,34 @@ class GuideService
 
     public function updateHonorPayment(string $assignmentId, string $status): GuideAssignment
     {
-        $assignment = GuideAssignment::findOrFail($assignmentId);
-        $assignment->payment_status = $status;
-        if ($status === 'DIBAYAR' && !$assignment->completed_at) {
-            $assignment->completed_at = now();
-            $assignment->assignment_status = 'SELESAI';
-        }
-        $assignment->save();
+        return DB::transaction(function () use ($assignmentId, $status) {
+            $assignment = GuideAssignment::lockForUpdate()->findOrFail($assignmentId);
+            $assignment->payment_status = $status;
 
-        return $assignment;
+            if ($status === 'DIBAYAR') {
+                $assignment->completed_at = $assignment->completed_at ?? now();
+                $assignment->assignment_status = 'SELESAI';
+            } elseif ($status === 'DIBATALKAN') {
+                $assignment->assignment_status = 'DIBATALKAN';
+            }
+            $assignment->save();
+
+            if (in_array($status, ['DIBAYAR', 'DIBATALKAN'], true)) {
+                $hasOtherActive = GuideAssignment::where('guide_id', $assignment->guide_id)
+                    ->where('id', '!=', $assignment->id)
+                    ->where('assignment_status', 'DITUGASKAN')
+                    ->exists();
+
+                if (!$hasOtherActive) {
+                    $guide = Guide::lockForUpdate()->find($assignment->guide_id);
+                    if ($guide && $guide->status === 'DITUGASKAN') {
+                        $guide->status = 'TERSEDIA';
+                        $guide->save();
+                    }
+                }
+            }
+
+            return $assignment;
+        });
     }
 }

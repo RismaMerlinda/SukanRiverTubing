@@ -64,7 +64,7 @@ class Reservation extends Model
 
     public function latestTransaction(): HasOne
     {
-        return $this->hasOne(PaymentTransaction::class, 'reservation_id')->latestOfMany();
+        return $this->hasOne(PaymentTransaction::class, 'reservation_id')->latestOfMany(['created_at', 'id']);
     }
 
     public function slotHold(): HasOne

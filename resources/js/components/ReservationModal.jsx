@@ -334,7 +334,11 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
 
     try {
       setSubmitting(true);
-      const res = await PublicService.createReservation(formData);
+      const payload =
+        formData.payment_method === 'MIDTRANS'
+          ? { ...formData, checkout_mode: 'core_api' }
+          : formData;
+      const res = await PublicService.createReservation(payload);
       if (res.data?.success) {
         const resData = res.data.data;
         const token = res.data.snap_token || resData.snap_token;
@@ -348,10 +352,8 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
         if (formData.payment_method === 'ONSITE') {
           setViewMode('COD');
         } else {
-          setViewMode('PROCESSING');
-          if (token) {
-            await openSnapPopup(token, resData.reservation_code);
-          }
+          onClose();
+          navigate(`/pembayaran/${encodeURIComponent(resData.reservation_code)}`);
         }
       } else {
         setErrorMsg(res.data?.message || 'Reservasi gagal diproses.');
@@ -1004,6 +1006,12 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                   <p className="text-[#247844] font-medium">Termasuk Guide & Pelampung</p>
                 </div>
               </div>
+
+              {errorMsg && (
+                <div className="p-3 text-xs text-[#e40014] bg-red-50 border border-red-200 rounded-lg">
+                  {errorMsg}
+                </div>
+              )}
 
               {/* Submit Buttons */}
               <div className="flex items-center justify-end gap-3 pt-2">
