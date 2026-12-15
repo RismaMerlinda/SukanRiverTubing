@@ -66,9 +66,14 @@ Route::middleware('jwt.admin')->prefix('admin')->group(function () {
 
     // Groups & Grouping
     Route::get('/groups', [GroupingController::class, 'index']);
+    Route::get('/groups/recommendations', [GroupingController::class, 'recommendations']);
+    Route::post('/groups/apply-recommendation', [GroupingController::class, 'applyRecommendation']);
     Route::post('/groups', [GroupingController::class, 'store']);
     Route::post('/groups/member', [GroupingController::class, 'addMember']);
+    Route::delete('/groups/{id}/member/{reservationId}', [GroupingController::class, 'removeMember']);
     Route::patch('/groups/{id}/status', [GroupingController::class, 'updateStatus']);
+    Route::post('/groups/{id}/confirm', [GroupingController::class, 'confirm']);
+    Route::delete('/groups/{id}', [GroupingController::class, 'dissolve']);
 
     // Guides
     Route::get('/guides', [GuideController::class, 'index']);
