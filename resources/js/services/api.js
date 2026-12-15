@@ -72,13 +72,18 @@ export const AdminService = {
   deleteSchedule: (id) => api.delete(`/admin/schedules/${id}`),
 
   // Groups
-  getGroups: (scheduleId) => api.get('/admin/groups', { params: { schedule_id: scheduleId } }),
-  createGroup: (scheduleId) => api.post('/admin/groups', { schedule_id: scheduleId }),
+  getGroups: (scheduleId) => api.get('/admin/groups', { params: scheduleId ? { schedule_id: scheduleId } : undefined }),
+  getGroupRecommendations: () => api.get('/admin/groups/recommendations'),
+  applyGroupRecommendation: (data) => api.post('/admin/groups/apply-recommendation', data),
+  createGroup: (scheduleId, reservationIds = []) => api.post('/admin/groups', { schedule_id: scheduleId, reservation_ids: reservationIds }),
   addGroupMember: (groupId, reservationId) => api.post('/admin/groups/member', { group_id: groupId, reservation_id: reservationId }),
+  removeGroupMember: (groupId, reservationId) => api.delete(`/admin/groups/${groupId}/member/${reservationId}`),
   updateGroupStatus: (groupId, data) => api.patch(`/admin/groups/${groupId}/status`, data),
+  confirmGroup: (groupId) => api.post(`/admin/groups/${groupId}/confirm`),
+  dissolveGroup: (groupId) => api.delete(`/admin/groups/${groupId}`),
 
   // Guides
-  getGuides: () => api.get('/admin/guides'),
+  getGuides: (scheduleId) => api.get('/admin/guides', { params: scheduleId ? { schedule_id: scheduleId } : undefined }),
   createGuide: (data) => api.post('/admin/guides', data),
   updateGuide: (id, data) => api.put(`/admin/guides/${id}`, data),
   deleteGuide: (id) => api.delete(`/admin/guides/${id}`),
