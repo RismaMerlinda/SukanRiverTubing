@@ -12,9 +12,10 @@ class GuideController extends Controller
         protected GuideService $guideService
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $guides = $this->guideService->listGuides();
+        $scheduleId = $request->query('schedule_id') ?: $request->query('scheduleId');
+        $guides = $this->guideService->listGuides($scheduleId);
 
         return response()->json([
             'success' => true,
@@ -73,6 +74,9 @@ class GuideController extends Controller
 
     public function assign(Request $request): JsonResponse
     {
+        $admin = $request->attributes->get('admin');
+        $changedBy = $admin ? $admin->name : 'Admin';
+
         $validated = $request->validate([
             'guide_id' => 'required|uuid|exists:guides,id',
             'group_id' => 'required|uuid|exists:groups,id',
@@ -80,10 +84,11 @@ class GuideController extends Controller
             'assignment_date' => 'required|string|max:10',
             'start_time' => 'required|string|max:5',
             'participant_count' => 'nullable|integer|min:1',
+            'replace' => 'nullable|boolean',
         ]);
 
         try {
-            $assignment = $this->guideService->assignGuide($validated);
+            $assignment = $this->guideService->assignGuide($validated, $changedBy);
         } catch (\InvalidArgumentException $e) {
             return response()->json([
                 'success' => false,
