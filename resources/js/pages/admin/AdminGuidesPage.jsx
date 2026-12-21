@@ -10,7 +10,6 @@ export default function AdminGuidesPage() {
   const [form, setForm] = useState({
     name: '',
     phone: '',
-    rate: 100000,
     status: 'TERSEDIA',
     notes: '',
   });
@@ -35,7 +34,7 @@ export default function AdminGuidesPage() {
 
   const handleOpenCreate = () => {
     setEditingGuide(null);
-    setForm({ name: '', phone: '', rate: 100000, status: 'TERSEDIA', notes: '' });
+    setForm({ name: '', phone: '', status: 'TERSEDIA', notes: '' });
     setShowModal(true);
   };
 
@@ -44,7 +43,6 @@ export default function AdminGuidesPage() {
     setForm({
       name: guide.name,
       phone: guide.phone,
-      rate: guide.rate,
       status: guide.status,
       notes: guide.notes || '',
     });
@@ -81,7 +79,7 @@ export default function AdminGuidesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-extrabold text-[#18251c]">Data Pemandu (River Guide)</h2>
-          <p className="text-sm text-[#5d6a61] mt-0.5">Kelola daftar pemandu lokal rescue dan tarif standar per pengarungan</p>
+          <p className="text-sm text-[#5d6a61] mt-0.5">Kelola daftar pemandu lokal rescue</p>
         </div>
         <button
           onClick={handleOpenCreate}
@@ -100,7 +98,6 @@ export default function AdminGuidesPage() {
                 <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Kode</th>
                 <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Nama Pemandu</th>
                 <th className="py-3.5 px-4 font-semibold whitespace-nowrap">No. WhatsApp</th>
-                <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Tarif Standar / Sesi</th>
                 <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Status Kesiapan</th>
                 <th className="py-3.5 px-4 font-semibold whitespace-nowrap">Catatan / Sertifikasi</th>
                 <th className="py-3.5 px-4 font-semibold text-right whitespace-nowrap">Aksi</th>
@@ -109,13 +106,13 @@ export default function AdminGuidesPage() {
             <tbody className="divide-y divide-[#dce4dd]">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-10 text-center text-sm text-[#5d6a61]">
+                  <td colSpan="6" className="py-10 text-center text-sm text-[#5d6a61]">
                     Memuat data pemandu...
                   </td>
                 </tr>
               ) : guides.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-10 text-center text-sm text-[#5d6a61]">
+                  <td colSpan="6" className="py-10 text-center text-sm text-[#5d6a61]">
                     Belum ada data pemandu.
                   </td>
                 </tr>
@@ -125,9 +122,6 @@ export default function AdminGuidesPage() {
                     <td className="py-3.5 px-4 font-mono font-bold text-[#247844] whitespace-nowrap">{g.guide_code}</td>
                     <td className="py-3.5 px-4 font-bold text-[#18251c] whitespace-nowrap">{g.name}</td>
                     <td className="py-3.5 px-4 text-[#5d6a61] whitespace-nowrap">{g.phone}</td>
-                    <td className="py-3.5 px-4 font-semibold text-[#18251c] whitespace-nowrap">
-                      Rp {Number(g.rate).toLocaleString('id-ID')}
-                    </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                         g.status === 'TERSEDIA'
@@ -194,16 +188,6 @@ export default function AdminGuidesPage() {
                   required
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full rounded-xl border border-[#dce4dd] p-2"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Tarif Honor / Sesi (Rp)</label>
-                <input
-                  type="number"
-                  required
-                  value={form.rate}
-                  onChange={(e) => setForm({ ...form, rate: parseInt(e.target.value) || 100000 })}
                   className="w-full rounded-xl border border-[#dce4dd] p-2"
                 />
               </div>

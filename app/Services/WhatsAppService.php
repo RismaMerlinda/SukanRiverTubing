@@ -178,7 +178,7 @@ class WhatsAppService
         $payment = $reservation->payment;
         $methodLabel = $this->formatMethodLabel(
             $tx?->payment_type ?? $payment?->payment_type,
-            $tx?->payment_method ?? $payment?->payment_method ?? 'MIDTRANS'
+            $tx?->payment_method ?? $payment?->payment_method ?? 'FULL_PAYMENT'
         );
 
         $date = $reservation->schedule?->date ?? '-';
@@ -251,15 +251,17 @@ class WhatsAppService
         if ($paymentMethod === 'ONSITE' || $paymentMethod === 'COD') {
             return 'Bayar di Lokasi';
         }
+        if ($paymentMethod === 'QRIS' || strtolower((string) $paymentType) === 'qris_manual') {
+            return 'QRIS';
+        }
+        if ($paymentMethod === 'BCA_TRANSFER' || strtolower((string) $paymentType) === 'bca_transfer') {
+            return 'Transfer Bank BCA';
+        }
 
         return match (strtolower((string) $paymentType)) {
-            'qris' => 'QRIS (Pembayaran Digital)',
-            'gopay' => 'GoPay (Pembayaran Digital)',
-            'shopeepay' => 'ShopeePay (Pembayaran Digital)',
-            'bank_transfer', 'echannel', 'permata' => 'Virtual Account / Transfer Bank',
-            'credit_card' => 'Kartu Kredit / Debit',
-            'cstore' => 'Gerai Retail',
-            default => 'Pembayaran Digital',
+            'qris' => 'QRIS',
+            'manual_transfer', 'manual_selection' => 'Transfer / Pembayaran Lunas',
+            default => 'Pembayaran Lunas (QRIS / BCA)',
         };
     }
 }

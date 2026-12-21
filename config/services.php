@@ -35,21 +35,6 @@ return [
         ],
     ],
 
-    'midtrans' => [
-        'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN),
-        'merchant_id' => env('MIDTRANS_MERCHANT_ID'),
-        'client_key' => env('MIDTRANS_CLIENT_KEY'),
-        'server_key' => env('MIDTRANS_SERVER_KEY'),
-        'signature_key' => env('MIDTRANS_SIGNATURE_KEY'),
-        'notification_url' => env('MIDTRANS_NOTIFICATION_URL'),
-        'finish_url' => env('MIDTRANS_FINISH_URL'),
-        'unfinish_url' => env('MIDTRANS_UNFINISH_URL'),
-        'error_url' => env('MIDTRANS_ERROR_URL'),
-        'hold_minutes' => (int) env('MIDTRANS_HOLD_MINUTES', 15),
-        'connect_timeout' => (int) env('MIDTRANS_CONNECT_TIMEOUT', 15),
-        'timeout' => (int) env('MIDTRANS_TIMEOUT', 30),
-    ],
-
     'whatsapp' => [
         'mode' => env('WHATSAPP_MODE', 'mock'),
         'access_token' => env('WHATSAPP_ACCESS_TOKEN'),

@@ -64,7 +64,14 @@ class GuideController extends Controller
 
     public function destroy(string $id): JsonResponse
     {
-        $this->guideService->deleteGuide($id);
+        try {
+            $this->guideService->deleteGuide($id);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,
@@ -105,25 +112,37 @@ class GuideController extends Controller
 
     public function honorList(): JsonResponse
     {
-        $honors = $this->guideService->getHonorList();
-
         return response()->json([
             'success' => true,
-            'data' => $honors,
+            'data' => $this->guideService->getHonorList(),
+            'summary' => $this->guideService->getHonorSummary(),
+            'rate_config' => $this->guideService->getHonorRateConfig(),
         ]);
     }
 
     public function updateHonorPayment(Request $request, string $id): JsonResponse
     {
+        $admin = $request->attributes->get('admin');
+
         $validated = $request->validate([
-            'payment_status' => 'required|string|in:BELUM_DIPROSES,DIBAYAR,DIBATALKAN',
+            'payment_status' => 'required|string|in:BELUM_DIBAYAR,SUDAH_DIBAYAR,BELUM_DIPROSES,DIBAYAR,DIBATALKAN',
+            'payment_date' => 'required_if:payment_status,SUDAH_DIBAYAR,DIBAYAR|nullable|date',
+            'payment_method' => 'required_if:payment_status,SUDAH_DIBAYAR,DIBAYAR|nullable|string|in:TUNAI,TRANSFER_BCA,TRANSFER_BANK,QRIS,E_WALLET',
+            'payment_note' => 'nullable|string|max:500',
         ]);
 
-        $assignment = $this->guideService->updateHonorPayment($id, $validated['payment_status']);
+        try {
+            $assignment = $this->guideService->updateHonorPayment($id, $validated, $admin);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,
-            'message' => 'Status pembayaran honor pemandu berhasil diperbarui.',
+            'message' => 'Pembayaran honor pemandu berhasil dicatat.',
             'data' => $assignment,
         ]);
     }

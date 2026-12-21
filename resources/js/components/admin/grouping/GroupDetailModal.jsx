@@ -482,6 +482,34 @@ export default function GroupDetailModal({
                 </div>
               </div>
 
+              <div className="pt-2 border-t border-[#eef2ee] space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-[#18251c]">
+                    Progress Kapasitas Minimal 7 Peserta
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      (group.total_participants || 0) >= 7 ? 'text-[#247844]' : 'text-amber-700'
+                    }`}
+                  >
+                    {group.total_participants || 0} / 7 orang{' '}
+                    {(group.total_participants || 0) >= 7
+                      ? '(Lengkap)'
+                      : `(Kurang ${remainingCapacity})`}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#ecf2ed] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      (group.total_participants || 0) >= 7 ? 'bg-[#247844]' : 'bg-amber-500'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.round(((group.total_participants || 0) / 7) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
               <div className="pt-2 border-t border-[#eef2ee]">
                 <span className="text-[10px] uppercase tracking-wider text-[#8ca393] block mb-1.5">
                   Daftar Peserta
@@ -547,12 +575,12 @@ export default function GroupDetailModal({
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ring-1 ring-inset ${
-                      activeAssignment.payment_status === 'DIBAYAR'
+                      activeAssignment.payment_status === 'SUDAH_DIBAYAR' || activeAssignment.payment_status === 'DIBAYAR'
                         ? 'bg-[#e5f2ea] text-[#247844] ring-[#b9dec5]'
                         : 'bg-amber-50 text-amber-700 ring-amber-200/80'
                     }`}
                   >
-                    Honor: {activeAssignment.payment_status === 'DIBAYAR' ? 'Dibayar' : 'Belum Diproses'}
+                    Honor: {activeAssignment.payment_status === 'SUDAH_DIBAYAR' || activeAssignment.payment_status === 'DIBAYAR' ? 'Sudah Dibayar' : 'Belum Dibayar'}
                   </span>
                 </div>
               </div>

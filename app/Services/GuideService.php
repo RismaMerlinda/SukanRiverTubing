@@ -2,9 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\Admin;
+use App\Models\Group;
+use App\Models\GroupMember;
 use App\Models\GroupStatusHistory;
 use App\Models\Guide;
 use App\Models\GuideAssignment;
+use App\Models\GuideHonorHistory;
+use App\Models\Setting;
+use App\Services\SlotCapacityService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -19,7 +25,7 @@ class GuideService
         return $guides->map(function (Guide $guide) use ($scheduleId) {
             $activeAssignment = $guide->assignments->firstWhere('assignment_status', 'DITUGASKAN');
             $completedAssignments = $guide->assignments->where('assignment_status', 'SELESAI')->count();
-            $totalHonor = (int) $guide->assignments->where('payment_status', 'DIBAYAR')->sum('rate');
+            $totalHonor = (int) $guide->assignments->whereIn('payment_status', ['SUDAH_DIBAYAR', 'DIBAYAR'])->sum('rate');
 
             $availableForSchedule = true;
             $unavailableReason = null;
@@ -80,12 +86,17 @@ class GuideService
             }
         }
 
+        $configuredRate = Setting::get('guideHonorRate');
+        $resolvedRate = array_key_exists('rate', $data) && $data['rate'] !== null
+            ? (int) $data['rate']
+            : (is_numeric($configuredRate) ? (int) $configuredRate : 0);
+
         return Guide::create([
             'id' => (string) Str::uuid(),
             'guide_code' => $guideCode,
             'name' => $data['name'],
             'phone' => $data['phone'],
-            'rate' => $data['rate'] ?? 100000,
+            'rate' => $resolvedRate,
             'status' => $data['status'] ?? 'TERSEDIA',
             'notes' => $data['notes'] ?? null,
         ]);
@@ -101,6 +112,9 @@ class GuideService
     public function deleteGuide(string $id): void
     {
         $guide = Guide::findOrFail($id);
+        if (GuideHonorHistory::where('guide_id', $guide->id)->exists()) {
+            throw new \InvalidArgumentException('Pemandu memiliki riwayat pembayaran honor tercatat dan tidak dapat dihapus. Ubah status menjadi TIDAK_AKTIF.');
+        }
         $guide->delete();
     }
 
@@ -112,6 +126,15 @@ class GuideService
 
             if ($guide->status === 'TIDAK_AKTIF') {
                 throw new \InvalidArgumentException('Pemandu berstatus TIDAK_AKTIF tidak dapat ditugaskan.');
+            }
+
+            $duplicateGuideGroup = GuideAssignment::where('guide_id', $guide->id)
+                ->where('group_id', $data['group_id'])
+                ->whereIn('assignment_status', ['DITUGASKAN', 'SELESAI'])
+                ->exists();
+
+            if ($duplicateGuideGroup) {
+                throw new \InvalidArgumentException('Pemandu ini sudah memiliki penugasan pada kelompok yang sama.');
             }
 
             $duplicateSchedule = GuideAssignment::where('guide_id', $guide->id)
@@ -139,7 +162,7 @@ class GuideService
                         throw new \InvalidArgumentException('Pemandu ini sudah ditugaskan pada kloter ini.');
                     }
                     $prevAssignment->assignment_status = 'DIBATALKAN';
-                    if ($prevAssignment->payment_status === 'BELUM_DIPROSES') {
+                    if (in_array($prevAssignment->payment_status, ['BELUM_DIBAYAR', 'BELUM_DIPROSES'], true)) {
                         $prevAssignment->payment_status = 'DIBATALKAN';
                     }
                     $prevAssignment->save();
@@ -159,6 +182,22 @@ class GuideService
                 }
             }
 
+            $systemRateMode = Setting::get('guideHonorRateMode', 'PER_GUIDE');
+            $systemRate = Setting::get('guideHonorRate');
+            if ($systemRateMode === 'SYSTEM' && is_numeric($systemRate) && (int) $systemRate > 0) {
+                $honorRate = (int) $systemRate;
+            } elseif ($guide->rate !== null && (int) $guide->rate > 0) {
+                $honorRate = (int) $guide->rate;
+            } else {
+                $honorRate = is_numeric($systemRate) ? (int) $systemRate : 0;
+            }
+
+            $actualGroupParticipants = (int) GroupMember::with('reservation')
+                ->where('group_id', $data['group_id'])
+                ->get()
+                ->filter(fn ($m) => $m->reservation && !in_array($m->reservation->reservation_status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true))
+                ->sum(fn ($m) => (int) ($m->reservation?->participant_count ?? $m->participant_count));
+
             $assignment = GuideAssignment::create([
                 'id' => (string) Str::uuid(),
                 'guide_id' => $guide->id,
@@ -166,10 +205,10 @@ class GuideService
                 'schedule_id' => $data['schedule_id'],
                 'assignment_date' => $data['assignment_date'],
                 'start_time' => $data['start_time'],
-                'participant_count' => $data['participant_count'] ?? 7,
-                'rate' => $guide->rate,
+                'participant_count' => $actualGroupParticipants > 0 ? $actualGroupParticipants : ($data['participant_count'] ?? 0),
+                'rate' => $honorRate,
                 'assignment_status' => 'DITUGASKAN',
-                'payment_status' => 'BELUM_DIPROSES',
+                'payment_status' => 'BELUM_DIBAYAR',
             ]);
 
             $guide->status = 'DITUGASKAN';
@@ -193,28 +232,119 @@ class GuideService
 
     public function getHonorList(): array
     {
-        return GuideAssignment::with(['guide', 'group', 'schedule'])
+        return GuideAssignment::with([
+            'guide',
+            'group.members.reservation.payment',
+            'schedule',
+            'honorHistories',
+        ])
             ->orderBy('assignment_date', 'desc')
             ->orderBy('start_time', 'desc')
+            ->orderBy('created_at', 'desc')
             ->get()
             ->toArray();
     }
 
-    public function updateHonorPayment(string $assignmentId, string $status): GuideAssignment
+    public function getHonorSummary(): array
     {
-        return DB::transaction(function () use ($assignmentId, $status) {
+        $assignments = GuideAssignment::all();
+        $validAssignments = $assignments->filter(fn ($a) => $a->assignment_status !== 'DIBATALKAN');
+        $unpaidAssignments = $validAssignments->filter(fn ($a) => in_array($a->payment_status, ['BELUM_DIBAYAR', 'BELUM_DIPROSES'], true));
+        $readyToPayAssignments = $unpaidAssignments->filter(fn ($a) => $a->assignment_status === 'SELESAI');
+        $paidAssignments = $assignments->filter(fn ($a) => in_array($a->payment_status, ['SUDAH_DIBAYAR', 'DIBAYAR'], true));
+
+        return [
+            'total_honor' => (int) $validAssignments->sum('rate'),
+            'total_unpaid' => (int) $unpaidAssignments->sum('rate'),
+            'ready_to_pay_amount' => (int) $readyToPayAssignments->sum('rate'),
+            'total_paid' => (int) $paidAssignments->sum('rate'),
+            'total_count' => $validAssignments->count(),
+            'unpaid_count' => $unpaidAssignments->count(),
+            'ready_to_pay_count' => $readyToPayAssignments->count(),
+            'paid_count' => $paidAssignments->count(),
+            'cancelled_count' => $assignments->where('assignment_status', 'DIBATALKAN')->count(),
+        ];
+    }
+
+    public function getHonorRateConfig(): array
+    {
+        $rawRate = Setting::get('guideHonorRate');
+        $mode = Setting::get('guideHonorRateMode', 'PER_GUIDE');
+
+        return [
+            'guideHonorRate' => is_numeric($rawRate) ? (int) $rawRate : null,
+            'guideHonorRateMode' => in_array($mode, ['PER_GUIDE', 'SYSTEM'], true) ? $mode : 'PER_GUIDE',
+        ];
+    }
+
+    public function updateHonorPayment(string $assignmentId, array $data, ?Admin $admin = null): GuideAssignment
+    {
+        return DB::transaction(function () use ($assignmentId, $data, $admin) {
             $assignment = GuideAssignment::lockForUpdate()->findOrFail($assignmentId);
-            $assignment->payment_status = $status;
 
-            if ($status === 'DIBAYAR') {
-                $assignment->completed_at = $assignment->completed_at ?? now();
-                $assignment->assignment_status = 'SELESAI';
-            } elseif ($status === 'DIBATALKAN') {
+            $rawStatus = strtoupper((string) ($data['payment_status'] ?? ''));
+            $normalizedStatus = match ($rawStatus) {
+                'DIBAYAR', 'SUDAH_DIBAYAR' => 'SUDAH_DIBAYAR',
+                'BELUM_DIPROSES', 'BELUM_DIBAYAR' => 'BELUM_DIBAYAR',
+                'DIBATALKAN' => 'DIBATALKAN',
+                default => throw new \InvalidArgumentException('Status pembayaran honor tidak valid.'),
+            };
+
+            if ($normalizedStatus === 'SUDAH_DIBAYAR') {
+                if ($assignment->assignment_status !== 'SELESAI') {
+                    throw new \InvalidArgumentException('Honor baru dapat diproses setelah status tugas pemandu SELESAI.');
+                }
+
+                if (in_array($assignment->payment_status, ['SUDAH_DIBAYAR', 'DIBAYAR'], true)) {
+                    throw new \InvalidArgumentException('Pembayaran honor untuk penugasan ini sudah tercatat dan tidak dapat diubah.');
+                }
+
+                $paidAt = now();
+                $paymentDate = !empty($data['payment_date']) ? $data['payment_date'] : $paidAt->toDateString();
+                $paymentMethod = !empty($data['payment_method']) ? strtoupper((string) $data['payment_method']) : 'TUNAI';
+                $paymentNote = $data['payment_note'] ?? null;
+                $recordedById = $admin?->id;
+                $recordedByName = $admin?->name ?? 'Admin';
+
+                $assignment->payment_status = 'SUDAH_DIBAYAR';
+                $assignment->payment_date = $paymentDate;
+                $assignment->payment_method = $paymentMethod;
+                $assignment->payment_note = $paymentNote;
+                $assignment->paid_at = $paidAt;
+                $assignment->paid_by = $recordedById;
+                $assignment->paid_by_name = $recordedByName;
+                $assignment->save();
+
+                GuideHonorHistory::create([
+                    'id' => (string) Str::uuid(),
+                    'guide_assignment_id' => $assignment->id,
+                    'guide_id' => $assignment->guide_id,
+                    'group_id' => $assignment->group_id,
+                    'amount' => (int) $assignment->rate,
+                    'payment_status' => 'SUDAH_DIBAYAR',
+                    'payment_date' => $paymentDate,
+                    'payment_method' => $paymentMethod,
+                    'note' => $paymentNote,
+                    'recorded_by_id' => $recordedById,
+                    'recorded_by_name' => $recordedByName,
+                    'paid_at' => $paidAt,
+                ]);
+            } elseif ($normalizedStatus === 'DIBATALKAN') {
+                if (in_array($assignment->payment_status, ['SUDAH_DIBAYAR', 'DIBAYAR'], true)) {
+                    throw new \InvalidArgumentException('Honor yang sudah dibayar tidak dapat dibatalkan.');
+                }
+                $assignment->payment_status = 'DIBATALKAN';
                 $assignment->assignment_status = 'DIBATALKAN';
+                $assignment->save();
+            } else {
+                if (in_array($assignment->payment_status, ['SUDAH_DIBAYAR', 'DIBAYAR'], true)) {
+                    throw new \InvalidArgumentException('Riwayat pembayaran honor yang sudah tercatat tidak dapat dihapus atau dikembalikan.');
+                }
+                $assignment->payment_status = 'BELUM_DIBAYAR';
+                $assignment->save();
             }
-            $assignment->save();
 
-            if (in_array($status, ['DIBAYAR', 'DIBATALKAN'], true)) {
+            if (in_array($normalizedStatus, ['SUDAH_DIBAYAR', 'DIBATALKAN'], true)) {
                 $hasOtherActive = GuideAssignment::where('guide_id', $assignment->guide_id)
                     ->where('id', '!=', $assignment->id)
                     ->where('assignment_status', 'DITUGASKAN')
@@ -229,7 +359,7 @@ class GuideService
                 }
             }
 
-            return $assignment;
+            return $assignment->load(['guide', 'group.members.reservation.payment', 'schedule', 'honorHistories']);
         });
     }
 }

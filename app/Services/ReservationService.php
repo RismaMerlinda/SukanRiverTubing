@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Exceptions\MidtransGatewayException;
 use App\Models\Payment;
 use App\Models\PaymentHistory;
 use App\Models\PaymentTransaction;
@@ -14,33 +13,29 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Throwable;
 
 class ReservationService
 {
     public function __construct(
         protected SlotCapacityService $slotCapacity,
-        protected MidtransService $midtrans,
         protected WhatsAppService $whatsApp,
         protected RealtimeEventService $realtime
     ) {}
 
     /**
      * Create a reservation with atomic DB locking & slot hold.
-     * Supports Online Payment (MIDTRANS / FULL_PAYMENT) and Bayar di Lokasi (ONSITE / COD).
+     * Supports Manual Lunas Payment (FULL_PAYMENT / QRIS / BCA_TRANSFER) and Bayar di Lokasi (ONSITE / COD).
      */
     public function createReservation(array $data): array
     {
-        $rawMethod = strtoupper((string) ($data['payment_method'] ?? 'MIDTRANS'));
+        $rawMethod = strtoupper((string) ($data['payment_method'] ?? 'FULL_PAYMENT'));
         $isOnsite = in_array($rawMethod, ['ONSITE', 'COD'], true);
-        $paymentMethod = $isOnsite ? 'ONSITE' : 'MIDTRANS';
-
-        if (!$isOnsite && !$this->midtrans->isConfigured()) {
-            throw new MidtransGatewayException(
-                'MIDTRANS_SERVER_KEY belum dikonfigurasi pada environment (.env).',
-                'NOT_CONFIGURED',
-                422
-            );
+        if ($isOnsite) {
+            $paymentMethod = 'ONSITE';
+        } elseif (in_array($rawMethod, ['QRIS', 'BCA_TRANSFER', 'FULL_PAYMENT'], true)) {
+            $paymentMethod = $rawMethod;
+        } else {
+            throw new InvalidArgumentException('Metode pembayaran tidak valid.');
         }
 
         // Release any expired holds on this schedule before allocating slots
@@ -105,16 +100,17 @@ class ReservationService
             } while ($exists);
 
             $groupingOption = $data['grouping_option'] ?? 'WAIT_GROUP';
-            $groupingStatus = 'MENUNGGU_PENGELOMPOKAN';
-            if ($groupingOption === 'COMPLETE' || $requestedCount >= 7) {
-                $groupingStatus = 'KELOMPOK_LENGKAP';
-            } elseif ($groupingOption === 'DEPART_NOW') {
-                $groupingStatus = 'SIAP_BERANGKAT';
-            }
+            $groupingStatus = $requestedCount >= 7 ? 'KELOMPOK_LENGKAP' : 'MENUNGGU_PENGELOMPOKAN';
 
-            $holdMinutes = (int) config('services.midtrans.hold_minutes', 15);
+            $holdMinutes = (int) config('payment.hold_minutes', 60);
             $holdExpiresAt = $isOnsite ? null : now()->addMinutes($holdMinutes);
             $orderId = 'SRT-' . $todayCode . '-' . strtoupper(Str::random(6));
+            $paymentType = match ($paymentMethod) {
+                'ONSITE' => 'cash_onsite',
+                'QRIS' => 'qris_manual',
+                'BCA_TRANSFER' => 'bca_transfer',
+                default => 'manual_selection',
+            };
 
             $reservation = Reservation::create([
                 'id' => (string) Str::uuid(),
@@ -138,6 +134,7 @@ class ReservationService
                 'reservation_id' => $reservation->id,
                 'order_id' => $orderId,
                 'payment_method' => $paymentMethod,
+                'payment_type' => $paymentType,
                 'total_amount' => $totalPrice,
                 'amount_paid' => 0,
                 'remaining_amount' => $totalPrice,
@@ -151,6 +148,7 @@ class ReservationService
                 'reservation_id' => $reservation->id,
                 'order_id' => $orderId,
                 'payment_method' => $paymentMethod,
+                'payment_type' => $paymentType,
                 'gross_amount' => $totalPrice,
                 'payment_status' => $isOnsite ? 'UNPAID' : 'PENDING',
                 'transaction_status' => $isOnsite ? 'cod_pending' : 'pending',
@@ -185,40 +183,12 @@ class ReservationService
         /** @var Schedule $schedule */
         $schedule = $created['schedule'];
 
-        $snapData = null;
-        $checkoutMode = strtolower((string) ($data['checkout_mode'] ?? 'snap'));
-
-        if (!$isOnsite && $checkoutMode !== 'core_api') {
-            try {
-                $snapData = $this->midtrans->createSnapTransaction($reservation, $transaction);
-            } catch (Throwable $e) {
-                // Release held slot cleanly if Snap token generation failed so slot is not leaked
-                DB::transaction(function () use ($reservation, $transaction, $schedule) {
-                    $reservation->update(['reservation_status' => 'GAGAL']);
-                    $transaction->update(['payment_status' => 'FAILED', 'transaction_status' => 'snap_error']);
-                    Payment::where('reservation_id', $reservation->id)->update(['payment_status' => 'FAILED']);
-                    SlotHold::where('reservation_id', $reservation->id)->update([
-                        'status' => 'RELEASED',
-                        'released_at' => now(),
-                    ]);
-                    $lockedSchedule = Schedule::where('id', $schedule->id)->lockForUpdate()->first();
-                    if ($lockedSchedule) {
-                        $this->slotCapacity->syncScheduleStatus($lockedSchedule);
-                    }
-                });
-
-                if ($e instanceof MidtransGatewayException) {
-                    throw $e;
-                }
-
-                throw new InvalidArgumentException($e->getMessage());
-            }
-        } else {
+        if ($isOnsite) {
             // Send dedicated COD WhatsApp confirmation (non-blocking)
             $this->whatsApp->sendCodConfirmation($reservation);
         }
 
-        $reservation->load(['schedule', 'payment', 'latestTransaction', 'slotHold', 'notificationLogs']);
+        $reservation->load(['schedule', 'payment.verifier', 'payment.histories', 'latestTransaction', 'slotHold', 'notificationLogs']);
 
         $this->realtime->emit('payment.updated', [
             'reservation_id' => $reservation->id,
@@ -234,8 +204,6 @@ class ReservationService
 
         return [
             'reservation' => $reservation,
-            'snap_token' => $snapData['token'] ?? null,
-            'snap_redirect_url' => $snapData['redirect_url'] ?? null,
             'order_id' => $transaction->order_id,
         ];
     }
@@ -248,7 +216,8 @@ class ReservationService
 
         return Reservation::with([
             'schedule',
-            'payment.histories',
+            'payment.histories.actor',
+            'payment.verifier',
             'latestTransaction',
             'slotHold',
             'notificationLogs',
@@ -274,7 +243,7 @@ class ReservationService
             'latestTransaction',
             'slotHold',
             'notificationLogs',
-            'groupMember.group',
+            'groupMember.group.members.reservation',
         ])->orderBy('created_at', 'desc');
 
         if (!empty($filters['status'])) {
@@ -340,14 +309,14 @@ class ReservationService
             $paymentUpdated = false;
             if (in_array($status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
                 $payment = Payment::where('reservation_id', $reservation->id)->lockForUpdate()->first();
-                if ($payment && in_array($payment->payment_status, ['UNPAID', 'PENDING', 'PARTIAL'], true)) {
+                if ($payment && in_array($payment->payment_status, ['UNPAID', 'PENDING', 'PARTIAL', 'WAITING_VERIFICATION', 'REJECTED'], true)) {
                     $payment->payment_status = $status === 'KADALUARSA' ? 'EXPIRED' : 'CANCELLED';
                     $payment->save();
                     $paymentUpdated = true;
                 }
 
                 PaymentTransaction::where('reservation_id', $reservation->id)
-                    ->whereIn('payment_status', ['UNPAID', 'PENDING', 'PARTIAL'])
+                    ->whereIn('payment_status', ['UNPAID', 'PENDING', 'PARTIAL', 'WAITING_VERIFICATION', 'REJECTED'])
                     ->update([
                         'payment_status' => $status === 'KADALUARSA' ? 'EXPIRED' : 'CANCELLED',
                         'transaction_status' => $status === 'KADALUARSA' ? 'expire' : 'cancel',
@@ -358,6 +327,8 @@ class ReservationService
             if ($schedule) {
                 $this->slotCapacity->syncScheduleStatus($schedule);
             }
+
+            app(GroupingService::class)->recalculateForReservation($reservation, 'Admin');
 
             return [
                 'reservation' => $reservation,

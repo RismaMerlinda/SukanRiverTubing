@@ -39,10 +39,13 @@ export const PublicService = {
   getCalendarSummary: (month) => api.get('/schedules/calendar-summary', { params: { month } }),
   getSettings: () => api.get('/settings'),
   getPublicSummary: () => api.get('/public-summary'),
-  getMidtransConfig: () => api.get('/payments/midtrans/config'),
-  chargeMidtrans: (data) => api.post('/payments/midtrans/charge', data),
+  getPaymentConfig: () => api.get('/payments/config'),
+  selectPaymentMethod: (data) => api.post('/payments/select-method', data),
+  uploadPaymentProof: (formData) =>
+    api.post('/payments/upload-proof', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
   createReservation: (data) => api.post('/reservations', data),
-  verifyPayment: (code) => api.post(`/reservations/${encodeURIComponent(code)}/verify-payment`),
   checkReservation: (query) => api.get('/reservations/check', { params: { query } }),
   submitChangeRequest: (data) => api.post('/change-requests', data),
   getRealtimeEvents: (since = 0) => api.get('/realtime/events', { params: { since } }),
@@ -89,10 +92,35 @@ export const AdminService = {
   deleteGuide: (id) => api.delete(`/admin/guides/${id}`),
   assignGuide: (data) => api.post('/admin/assignments', data),
   getGuideHonors: () => api.get('/admin/assignments/honors'),
-  updateHonorPayment: (id, paymentStatus) => api.patch(`/admin/assignments/${id}/honor-payment`, { payment_status: paymentStatus }),
+  updateHonorPayment: (id, payloadOrStatus) =>
+    api.patch(
+      `/admin/assignments/${id}/honor-payment`,
+      typeof payloadOrStatus === 'string'
+        ? { payment_status: payloadOrStatus }
+        : payloadOrStatus
+    ),
+
+  // Weekly Guide Payroll
+  getGuidePayrolls: (params) => api.get('/admin/payrolls', { params }),
+  createPayrollPeriod: (data) => api.post('/admin/payrolls/periods', data),
+  updatePayrollPeriod: (periodId, data) => api.patch(`/admin/payrolls/periods/${periodId}`, data),
+  syncPayrollGuides: (periodId) => api.post(`/admin/payrolls/periods/${periodId}/sync-guides`),
+  updatePayrollAmount: (id, data) => api.patch(`/admin/payrolls/${id}/amount`, data),
+  confirmPayrollPayment: (id, data) => api.post(`/admin/payrolls/${id}/pay`, data),
+  getGuidePayrollHistory: (guideId) => api.get(`/admin/payrolls/guide/${guideId}/history`),
 
   // Payments & Transactions
   getPayments: (params) => api.get('/admin/payments', { params }),
+  getPaymentDetail: (id) => api.get(`/admin/payments/${id}`),
+  approvePayment: (id, note) => api.post(`/admin/payments/${id}/approve`, { note }),
+  rejectPayment: (id, rejectionReason) => api.post(`/admin/payments/${id}/reject`, { rejection_reason: rejectionReason }),
+  fetchPaymentProofUrl: async (id, historyId = null) => {
+    const res = await api.get(`/admin/payments/${id}/proof`, {
+      params: historyId ? { history_id: historyId } : undefined,
+      responseType: 'blob',
+    });
+    return URL.createObjectURL(res.data);
+  },
   getTransactions: (params) => api.get('/admin/transactions', { params }),
   recordPayment: (id, data) => api.post(`/admin/payments/${id}/record`, data),
   verifyCodPayment: (id, note) => api.post(`/admin/payments/${id}/verify-cod`, { note }),

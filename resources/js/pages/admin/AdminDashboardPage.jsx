@@ -16,9 +16,11 @@ import {
 
 const PAYMENT_STATUS_STYLES = {
   PAID: 'bg-[#e5f2ea] text-[#1e663a]',
+  WAITING_VERIFICATION: 'bg-sky-50 text-sky-800',
   PENDING: 'bg-amber-50 text-amber-800',
   UNPAID: 'bg-amber-50 text-amber-800',
   PARTIAL: 'bg-sky-50 text-sky-800',
+  REJECTED: 'bg-rose-50 text-rose-700',
   EXPIRED: 'bg-rose-50 text-rose-700',
   CANCELLED: 'bg-slate-100 text-slate-600',
   FAILED: 'bg-rose-50 text-rose-700',

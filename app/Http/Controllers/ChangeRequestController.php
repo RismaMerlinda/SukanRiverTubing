@@ -169,6 +169,10 @@ class ChangeRequestController extends Controller
                 }
                 $changeRequest->save();
 
+                if ($validated['status'] === 'APPROVED' && $previousStatus !== 'APPROVED') {
+                    app(\App\Services\GroupingService::class)->recalculateForReservation($reservation, 'Admin');
+                }
+
                 foreach (array_unique($affectedScheduleIds) as $sid) {
                     $sch = Schedule::where('id', $sid)->lockForUpdate()->first();
                     if ($sch) {

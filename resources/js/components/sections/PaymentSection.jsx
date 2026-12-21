@@ -25,12 +25,12 @@ export default function PaymentSection({ settings }) {
             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
               <CreditCard className="h-6 w-6" />
             </span>
-            <h3 className="text-lg font-extrabold">Pembayaran Digital</h3>
+            <h3 className="text-lg font-extrabold">Pembayaran Lunas (QRIS / Transfer BCA)</h3>
             <p className="mt-2 text-sm leading-relaxed text-[#5d6a61]">
-              QRIS, Virtual Account, dan E-Wallet. Verifikasi otomatis dan e-tiket langsung terbit.
+              Scan QRIS atau transfer ke rekening Bank BCA, lalu unggah bukti pembayaran untuk verifikasi admin dan penerbitan e-tiket.
             </p>
             <p className="mt-4 rounded-lg bg-[#ecf2ed] px-3.5 py-2.5 text-xs font-medium text-[#5d6a61]">
-              Contoh: {idealGroupSize} peserta × Rp{pricePerPerson.toLocaleString('id-ID')} = {sampleTotal} (Lunas Otomatis)
+              Contoh: {idealGroupSize} peserta × Rp{pricePerPerson.toLocaleString('id-ID')} = {sampleTotal} (Verifikasi Admin)
             </p>
           </div>
         </div>

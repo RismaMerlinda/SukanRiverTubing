@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\MidtransGatewayException;
 use App\Models\ChangeRequest;
 use App\Models\Reservation;
 use App\Services\ReservationService;
@@ -31,32 +30,20 @@ class ReservationController extends Controller
             'email' => 'nullable|email|max:255',
             'participant_count' => 'required|integer|min:1|max:7',
             'grouping_option' => 'nullable|string|in:COMPLETE,WAIT_GROUP,DEPART_NOW',
-            'payment_method' => 'nullable|string|in:MIDTRANS,FULL_PAYMENT,ONSITE,COD',
-            'checkout_mode' => 'nullable|string|in:snap,core_api',
+            'payment_method' => 'nullable|string|in:FULL_PAYMENT,QRIS,BCA_TRANSFER,ONSITE,COD',
         ]);
 
         try {
             $result = $this->reservationService->createReservation($validated);
             $reservationData = $result['reservation']->toArray();
-            $reservationData['snap_token'] = $result['snap_token'];
-            $reservationData['snap_redirect_url'] = $result['snap_redirect_url'];
             $reservationData['order_id'] = $result['order_id'];
 
             return response()->json([
                 'success' => true,
                 'message' => 'Reservasi berhasil dibuat.',
                 'data' => $reservationData,
-                'snap_token' => $result['snap_token'],
-                'snap_redirect_url' => $result['snap_redirect_url'],
                 'order_id' => $result['order_id'],
             ], 201);
-        } catch (MidtransGatewayException $e) {
-            return response()->json([
-                'success' => false,
-                'error_code' => $e->getErrorType(),
-                'retryable' => $e->isRetryable(),
-                'message' => $e->getMessage(),
-            ], $e->getHttpStatus());
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'success' => false,

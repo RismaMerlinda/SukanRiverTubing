@@ -59,33 +59,101 @@ export function formatTimestampWib(isoString) {
   return `${day} ${month} ${year}, ${hh}.${mm} WIB`;
 }
 
+export function getGroupTotalParticipants(reservation) {
+  const group = reservation?.group_member?.group;
+  if (group) {
+    if (group.total_participants !== undefined && group.total_participants !== null) {
+      return Number(group.total_participants || 0);
+    }
+    if (Array.isArray(group.members)) {
+      const inactive = ['BATAL', 'KADALUARSA', 'GAGAL'];
+      return group.members.reduce((sum, m) => {
+        if (m?.reservation && inactive.includes(m.reservation.reservation_status)) {
+          return sum;
+        }
+        return sum + Number(m?.reservation?.participant_count ?? m?.participant_count ?? 0);
+      }, 0);
+    }
+  }
+  return Number(reservation?.participant_count || 0);
+}
+
+export function getGroupingStatusCode(reservation) {
+  const resStatus = reservation?.reservation_status;
+  const grpStatus = reservation?.grouping_status;
+  const group = reservation?.group_member?.group;
+
+  if (
+    ['BATAL', 'KADALUARSA', 'GAGAL'].includes(resStatus) ||
+    grpStatus === 'BATAL' ||
+    group?.status === 'BATAL'
+  ) {
+    return 'BATAL';
+  }
+  if (
+    resStatus === 'SELESAI' ||
+    grpStatus === 'SELESAI' ||
+    group?.progress_status === 'DONE' ||
+    group?.status === 'SELESAI'
+  ) {
+    return 'SELESAI';
+  }
+
+  const groupTotal = getGroupTotalParticipants(reservation);
+  if (
+    groupTotal >= 7 ||
+    grpStatus === 'KELOMPOK_LENGKAP' ||
+    group?.status === 'KELOMPOK_LENGKAP' ||
+    group?.status === 'LENGKAP'
+  ) {
+    return 'KELOMPOK_LENGKAP';
+  }
+  return 'MENUNGGU_PENGELOMPOKAN';
+}
+
 export function getReservationStatusCategory(reservation) {
-  const status = reservation?.reservation_status;
-  if (['BATAL', 'KADALUARSA', 'GAGAL'].includes(status)) {
-    return 'Batal';
-  }
-  if (status === 'SELESAI') {
-    return 'Selesai';
-  }
-  if (status === 'MENUNGGU_PEMBAYARAN') {
-    return 'Terbaru';
-  }
-  if ((reservation?.participant_count || 0) >= 7) {
-    return 'Lengkap';
-  }
+  const code = getGroupingStatusCode(reservation);
+  if (code === 'BATAL') return 'Batal';
+  if (code === 'SELESAI') return 'Selesai';
+  if (code === 'KELOMPOK_LENGKAP') return 'Lengkap';
   return 'Menunggu';
 }
 
-export function getReservationPaymentCategory(reservation) {
+export function getPaymentStatusCode(reservation) {
   const payment = reservation?.payment;
-  if (payment?.payment_status === 'PAID') {
-    return 'Lunas';
-  }
+  const payStatus = (payment?.payment_status || '').toUpperCase();
   const method = (payment?.payment_method || '').toUpperCase();
-  if (method === 'ONSITE' || method === 'COD') {
-    return 'Bayar di Tempat';
+
+  if (payStatus === 'PAID') {
+    return 'LUNAS';
   }
-  return 'Belum Bayar';
+  if (payStatus === 'WAITING_VERIFICATION') {
+    return 'MENUNGGU_VERIFIKASI';
+  }
+  if (payStatus === 'REJECTED') {
+    return 'DITOLAK';
+  }
+  if (method === 'ONSITE' || method === 'COD') {
+    return 'BAYAR_DI_TEMPAT';
+  }
+  return 'BELUM_BAYAR';
+}
+
+export function getReservationPaymentCategory(reservation) {
+  const code = getPaymentStatusCode(reservation);
+  switch (code) {
+    case 'LUNAS':
+      return 'Lunas';
+    case 'MENUNGGU_VERIFIKASI':
+      return 'Menunggu Verifikasi';
+    case 'DITOLAK':
+      return 'Ditolak';
+    case 'BAYAR_DI_TEMPAT':
+      return 'Bayar di Tempat';
+    case 'BELUM_BAYAR':
+    default:
+      return 'Belum Bayar';
+  }
 }
 
 export function getPaymentMethodLabel(paymentMethod) {
@@ -93,7 +161,13 @@ export function getPaymentMethodLabel(paymentMethod) {
   if (method === 'ONSITE' || method === 'COD') {
     return 'Bayar di Tempat';
   }
-  return 'Online / Transfer';
+  if (method === 'QRIS') {
+    return 'QRIS';
+  }
+  if (method === 'BCA_TRANSFER') {
+    return 'Transfer BCA';
+  }
+  return 'Transfer / Manual';
 }
 
 export function getStatusBadgeStyle(category) {
@@ -101,12 +175,16 @@ export function getStatusBadgeStyle(category) {
     case 'Terbaru':
       return 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200/80';
     case 'Menunggu':
+    case 'MENUNGGU_PENGELOMPOKAN':
       return 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80';
     case 'Lengkap':
+    case 'KELOMPOK_LENGKAP':
       return 'bg-[#e5f2ea] text-[#21432e] ring-1 ring-inset ring-[#b9dec5]';
     case 'Selesai':
+    case 'SELESAI':
       return 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200/80';
     case 'Batal':
+    case 'BATAL':
       return 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80';
     default:
       return 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200/80';
@@ -116,10 +194,19 @@ export function getStatusBadgeStyle(category) {
 export function getPaymentBadgeStyle(paymentCategory) {
   switch (paymentCategory) {
     case 'Lunas':
+    case 'LUNAS':
       return 'bg-[#e5f2ea] text-[#247844] ring-1 ring-inset ring-[#b9dec5]';
+    case 'Menunggu Verifikasi':
+    case 'MENUNGGU_VERIFIKASI':
+      return 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200/80';
+    case 'Ditolak':
+    case 'DITOLAK':
+      return 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80';
     case 'Bayar di Tempat':
+    case 'BAYAR_DI_TEMPAT':
       return 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80';
     case 'Belum Bayar':
+    case 'BELUM_BAYAR':
       return 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80';
     default:
       return 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200/80';
@@ -188,6 +275,67 @@ export function getReadinessBadgeStyle(readinessLabel) {
   }
 }
 
+export function getGroupingStatusLabel(codeOrReservation) {
+  const code =
+    typeof codeOrReservation === 'string'
+      ? codeOrReservation
+      : getGroupingStatusCode(codeOrReservation);
+
+  switch (code) {
+    case 'KELOMPOK_LENGKAP':
+      return 'Kelompok Lengkap';
+    case 'SELESAI':
+      return 'Selesai';
+    case 'BATAL':
+      return 'Batal';
+    case 'MENUNGGU_PENGELOMPOKAN':
+    default:
+      return 'Menunggu Pengelompokan';
+  }
+}
+
+export const PRIMARY_GROUPING_TABS = [
+  {
+    key: 'All',
+    label: 'Semua',
+    dotClass: 'bg-[#18251c]',
+    tooltip: 'Seluruh reservasi sesuai filter aktif.',
+  },
+  {
+    key: 'Menunggu',
+    label: 'Menunggu',
+    dotClass: 'bg-amber-500',
+    tooltip: 'MENUNGGU_PENGELOMPOKAN: jumlah peserta belum mencapai minimal 7 orang.',
+  },
+  {
+    key: 'Lengkap',
+    label: 'Lengkap',
+    dotClass: 'bg-[#247844]',
+    tooltip: 'KELOMPOK_LENGKAP: jumlah peserta sudah mencapai minimal 7 orang.',
+  },
+  {
+    key: 'Selesai',
+    label: 'Selesai',
+    dotClass: 'bg-slate-500',
+    tooltip: 'SELESAI: kegiatan keberangkatan telah selesai.',
+  },
+  {
+    key: 'Batal',
+    label: 'Batal',
+    dotClass: 'bg-rose-500',
+    tooltip: 'BATAL: kelompok atau reservasi dibatalkan / kedaluwarsa.',
+  },
+];
+
+export const PAYMENT_FILTER_OPTIONS = [
+  { value: '', label: 'Semua Pembayaran' },
+  { value: 'BELUM_BAYAR', label: 'Belum Bayar' },
+  { value: 'MENUNGGU_VERIFIKASI', label: 'Menunggu Verifikasi' },
+  { value: 'LUNAS', label: 'Lunas' },
+  { value: 'DITOLAK', label: 'Ditolak' },
+  { value: 'BAYAR_DI_TEMPAT', label: 'Bayar di Tempat' },
+];
+
 export const RESERVATION_TABS = [
   {
     key: 'All',
@@ -201,35 +349,35 @@ export const RESERVATION_TABS = [
     label: 'Terbaru',
     group: 'status',
     dotClass: 'bg-sky-500',
-    tooltip: 'Reservasi baru buatan user yang belum diproses admin.',
+    tooltip: 'Reservasi aktif yang baru masuk dan belum digabungkan ke dalam kelompok.',
   },
   {
     key: 'Menunggu',
     label: 'Menunggu',
     group: 'status',
     dotClass: 'bg-amber-500',
-    tooltip: 'Jumlah peserta kurang dari 7 orang — butuh peserta tambahan/pengelompokan.',
+    tooltip: 'MENUNGGU_PENGELOMPOKAN: jumlah peserta dalam kelompok masih kurang dari minimal 7 orang.',
   },
   {
     key: 'Lengkap',
     label: 'Lengkap',
     group: 'status',
     dotClass: 'bg-[#247844]',
-    tooltip: 'Jumlah peserta sudah mencapai minimal 7 orang.',
+    tooltip: 'KELOMPOK_LENGKAP: jumlah peserta dalam kelompok sudah mencapai minimal 7 orang.',
   },
   {
     key: 'Selesai',
     label: 'Selesai',
     group: 'status',
     dotClass: 'bg-slate-500',
-    tooltip: 'Aktivitas reservasi sudah selesai (ditandai admin).',
+    tooltip: 'SELESAI: kegiatan keberangkatan kelompok atau reservasi telah selesai.',
   },
   {
     key: 'Batal',
     label: 'Batal',
     group: 'status',
     dotClass: 'bg-rose-500',
-    tooltip: 'Reservasi dibatalkan atau kadaluarsa.',
+    tooltip: 'BATAL: kelompok atau reservasi dibatalkan / kedaluwarsa.',
   },
   {
     key: 'Lunas',

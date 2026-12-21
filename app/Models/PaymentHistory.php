@@ -16,12 +16,31 @@ class PaymentHistory extends Model
         'payment_id',
         'amount',
         'type',
+        'payment_method',
         'transaction_code',
+        'proof_file',
+        'proof_path',
+        'uploaded_at',
+        'acted_by',
+        'rejection_reason',
         'note',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'amount' => 'integer',
+            'uploaded_at' => 'datetime',
+        ];
+    }
 
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class, 'payment_id');
+    }
+
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'acted_by');
     }
 }

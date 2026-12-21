@@ -26,6 +26,7 @@ class GroupingService
     {
         $activeGroups = Group::with('schedule')
             ->where('progress_status', '!=', 'DONE')
+            ->where('status', '!=', 'BATAL')
             ->where('condition_status', '!=', 'OVERDUE')
             ->get();
 
@@ -87,16 +88,22 @@ class GroupingService
             'histories' => fn ($q) => $q->orderBy('created_at', 'desc'),
         ]);
 
-        $totalParticipants = (int) $group->members->sum('participant_count');
-        $memberCount = $group->members->count();
-        $firstMember = $group->members->first();
+        $activeMembers = $group->members->filter(
+            fn ($m) => $m->reservation
+                && !in_array($m->reservation->reservation_status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)
+        );
+        $totalParticipants = (int) $activeMembers->sum(
+            fn ($m) => (int) ($m->reservation?->participant_count ?? $m->participant_count)
+        );
+        $memberCount = $activeMembers->count();
+        $firstMember = $activeMembers->first() ?? $group->members->first();
 
         $totalAmount = 0;
         $amountPaid = 0;
         $paidCount = 0;
         $totalCount = 0;
 
-        foreach ($group->members as $member) {
+        foreach ($activeMembers as $member) {
             $res = $member->reservation;
             if (!$res) {
                 continue;
@@ -130,11 +137,11 @@ class GroupingService
 
         // Operational readiness badge matching reference
         $readinessLabel = 'Menunggu Peserta';
-        if ($group->progress_status === 'DONE' || $group->status === 'SELESAI') {
+        if ($group->status === 'BATAL') {
+            $readinessLabel = 'Dibatalkan';
+        } elseif ($group->progress_status === 'DONE' || $group->status === 'SELESAI') {
             $readinessLabel = 'Terkonfirmasi';
-        } elseif ($totalParticipants >= 7 || $group->status === 'LENGKAP') {
-            $readinessLabel = 'Siap Berangkat';
-        } elseif ($group->members->contains(fn ($m) => $m->reservation?->grouping_status === 'SIAP_BERANGKAT')) {
+        } elseif ($totalParticipants >= 7 || $group->status === 'KELOMPOK_LENGKAP') {
             $readinessLabel = 'Siap Berangkat';
         }
 
@@ -193,7 +200,7 @@ class GroupingService
                 'id' => (string) Str::uuid(),
                 'group_code' => $groupCode,
                 'schedule_id' => $scheduleId,
-                'status' => 'MENUNGGU',
+                'status' => 'MENUNGGU_PENGELOMPOKAN',
                 'progress_status' => 'NEW',
                 'condition_status' => 'NORMAL',
             ]);
@@ -238,17 +245,11 @@ class GroupingService
                         'participant_count' => $reservation->participant_count,
                     ]);
 
-                    $reservation->grouping_status = 'TERKELOMPOK';
-                    $reservation->save();
-
                     $runningTotal += $reservation->participant_count;
                     $addedLabels[] = "{$reservation->reservation_code} ({$reservation->participant_count} org)";
                 }
 
-                if ($runningTotal >= 7) {
-                    $group->status = 'LENGKAP';
-                    $group->save();
-                }
+                $this->syncGroupAndMembers($group);
 
                 GroupStatusHistory::create([
                     'id' => (string) Str::uuid(),
@@ -278,12 +279,16 @@ class GroupingService
             $group = Group::lockForUpdate()->findOrFail($groupId);
             $reservation = Reservation::lockForUpdate()->findOrFail($reservationId);
 
-            if ($group->progress_status === 'DONE') {
+            if ($group->progress_status === 'DONE' || $group->status === 'SELESAI') {
                 throw new \InvalidArgumentException('Tidak dapat menambah peserta ke kelompok yang sudah selesai. Buka kembali kelompok terlebih dahulu.');
             }
 
-            if (in_array($reservation->reservation_status, ['BATAL', 'KADALUARSA', 'GAGAL'], true)) {
-                throw new \InvalidArgumentException('Reservasi yang dibatalkan atau kadaluarsa tidak dapat dimasukkan ke kloter.');
+            if ($group->status === 'BATAL') {
+                throw new \InvalidArgumentException('Tidak dapat menambah peserta ke kelompok yang sudah dibatalkan.');
+            }
+
+            if (in_array($reservation->reservation_status, ['BATAL', 'KADALUARSA', 'GAGAL', 'SELESAI'], true)) {
+                throw new \InvalidArgumentException('Reservasi yang dibatalkan, kadaluarsa, atau selesai tidak dapat dimasukkan ke kloter.');
             }
 
             if ($reservation->schedule_id !== $group->schedule_id) {
@@ -306,13 +311,7 @@ class GroupingService
                 'participant_count' => $reservation->participant_count,
             ]);
 
-            $reservation->grouping_status = 'TERKELOMPOK';
-            $reservation->save();
-
-            if ($currentParticipants + $reservation->participant_count >= 7 && $group->status !== 'SELESAI') {
-                $group->status = 'LENGKAP';
-                $group->save();
-            }
+            $this->syncGroupAndMembers($group);
 
             GroupStatusHistory::create([
                 'id' => (string) Str::uuid(),
@@ -351,11 +350,8 @@ class GroupingService
             $reservation->grouping_status = $this->defaultGroupingStatus($reservation);
             $reservation->save();
 
-            $newTotal = max(0, $prevTotal - $reservation->participant_count);
-            if ($newTotal < 7 && $group->status === 'LENGKAP') {
-                $group->status = 'MENUNGGU';
-                $group->save();
-            }
+            $this->syncGroupAndMembers($group);
+            $newTotal = (int) GroupMember::where('group_id', $group->id)->sum('participant_count');
 
             GroupStatusHistory::create([
                 'id' => (string) Str::uuid(),
@@ -395,7 +391,7 @@ class GroupingService
                     $group->status = 'SELESAI';
                 } elseif ($prevProgress === 'DONE' && $newProgress === 'IN_PROGRESS') {
                     $totalParticipants = (int) GroupMember::where('group_id', $group->id)->sum('participant_count');
-                    $group->status = $totalParticipants >= 7 ? 'LENGKAP' : 'MENUNGGU';
+                    $group->status = $totalParticipants >= 7 ? 'KELOMPOK_LENGKAP' : 'MENUNGGU_PENGELOMPOKAN';
                 }
             }
 
@@ -429,6 +425,7 @@ class GroupingService
             }
 
             $group->save();
+            $this->syncGroupAndMembers($group);
 
             if ($group->progress_status === 'DONE') {
                 $assignments = GuideAssignment::where('group_id', $group->id)->get();
@@ -524,7 +521,7 @@ class GroupingService
             foreach ($group->assignments as $assignment) {
                 if ($assignment->assignment_status === 'DITUGASKAN') {
                     $assignment->assignment_status = 'DIBATALKAN';
-                    if ($assignment->payment_status === 'BELUM_DIPROSES') {
+                    if (in_array($assignment->payment_status, ['BELUM_DIBAYAR', 'BELUM_DIPROSES'], true)) {
                         $assignment->payment_status = 'DIBATALKAN';
                     }
                     $assignment->save();
@@ -712,6 +709,31 @@ class GroupingService
                     break;
                 }
             }
+
+            // Include remaining solo < 7 waiting reservations so admins can immediately form a new group
+            foreach ($pool as $soloRes) {
+                $recommendations[] = [
+                    'id' => "solo-{$soloRes->id}",
+                    'type' => 'NEW_GROUP',
+                    'schedule_id' => $scheduleId,
+                    'schedule' => $schedule,
+                    'target_group_id' => null,
+                    'target_group_code' => null,
+                    'existing_participants' => 0,
+                    'reservation_ids' => [$soloRes->id],
+                    'reservations' => [[
+                        'id' => $soloRes->id,
+                        'reservation_code' => $soloRes->reservation_code,
+                        'name' => $soloRes->name,
+                        'participant_count' => $soloRes->participant_count,
+                        'payment_status' => $soloRes->payment?->payment_status,
+                    ]],
+                    'total_participants' => $soloRes->participant_count,
+                    'remaining_slots' => max(0, 7 - $soloRes->participant_count),
+                    'is_ideal_full' => false,
+                    'reason' => "Rombongan {$soloRes->name} ({$soloRes->participant_count}/7 peserta) siap dibuatkan kloter sambil menunggu peserta tambahan.",
+                ];
+            }
         }
 
         // Sort ideal 7/7 recommendations first, then by schedule date
@@ -741,13 +763,206 @@ class GroupingService
         return $this->createGroup($data['schedule_id'], $data['reservation_ids'], $changedBy);
     }
 
+    /**
+     * Recalculate a group's status (MENUNGGU_PENGELOMPOKAN / KELOMPOK_LENGKAP / SELESAI / BATAL)
+     * and synchronize every active member reservation's grouping_status from actual participant counts.
+     */
+    public function syncGroupAndMembers(Group $group): Group
+    {
+        $members = GroupMember::with('reservation')
+            ->where('group_id', $group->id)
+            ->lockForUpdate()
+            ->get();
+
+        $activeMembers = collect();
+        foreach ($members as $member) {
+            $res = $member->reservation;
+            if (!$res || in_array($res->reservation_status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
+                if ($res) {
+                    $res->grouping_status = 'BATAL';
+                    $res->save();
+                }
+                $member->delete();
+                continue;
+            }
+
+            if ((int) $member->participant_count !== (int) $res->participant_count) {
+                $member->participant_count = (int) $res->participant_count;
+                $member->save();
+            }
+
+            $activeMembers->push($member);
+        }
+
+        $totalParticipants = (int) $activeMembers->sum('participant_count');
+
+        if ($group->status === 'BATAL') {
+            foreach ($activeMembers as $member) {
+                if ($member->reservation) {
+                    $member->reservation->grouping_status = 'BATAL';
+                    $member->reservation->save();
+                }
+            }
+            $group->save();
+            return $group;
+        }
+
+        if ($group->progress_status === 'DONE' || $group->status === 'SELESAI') {
+            $group->status = 'SELESAI';
+            $group->save();
+            foreach ($activeMembers as $member) {
+                if ($member->reservation && !in_array($member->reservation->reservation_status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
+                    $member->reservation->grouping_status = 'SELESAI';
+                    $member->reservation->save();
+                }
+            }
+            return $group;
+        }
+
+        $targetStatus = $totalParticipants >= 7 ? 'KELOMPOK_LENGKAP' : 'MENUNGGU_PENGELOMPOKAN';
+        $group->status = $targetStatus;
+        $group->save();
+
+        foreach ($activeMembers as $member) {
+            $res = $member->reservation;
+            if (!$res) {
+                continue;
+            }
+            $res->grouping_status = $res->reservation_status === 'SELESAI' ? 'SELESAI' : $targetStatus;
+            $res->save();
+        }
+
+        GuideAssignment::where('group_id', $group->id)
+            ->where('assignment_status', 'DITUGASKAN')
+            ->update(['participant_count' => $totalParticipants]);
+
+        return $group;
+    }
+
+    /**
+     * Synchronize grouping state when a reservation is cancelled, expired, completed, rescheduled,
+     * or has its participant count changed.
+     */
+    public function recalculateForReservation(Reservation $reservation, string $changedBy = 'SISTEM'): ?Group
+    {
+        $member = GroupMember::where('reservation_id', $reservation->id)->lockForUpdate()->first();
+        $isInactive = in_array($reservation->reservation_status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true);
+
+        if (!$member) {
+            $reservation->grouping_status = $this->defaultGroupingStatus($reservation);
+            $reservation->save();
+            return null;
+        }
+
+        $group = Group::lockForUpdate()->find($member->group_id);
+        if (!$group) {
+            $member->delete();
+            $reservation->grouping_status = $this->defaultGroupingStatus($reservation);
+            $reservation->save();
+            return null;
+        }
+
+        $prevTotal = (int) GroupMember::where('group_id', $group->id)->sum('participant_count');
+
+        if ($isInactive) {
+            $member->delete();
+            $reservation->grouping_status = 'BATAL';
+            $reservation->save();
+
+            $remainingTotal = (int) GroupMember::where('group_id', $group->id)->sum('participant_count');
+            $remainingCount = GroupMember::where('group_id', $group->id)->count();
+
+            GroupStatusHistory::create([
+                'id' => (string) Str::uuid(),
+                'group_id' => $group->id,
+                'change_type' => 'MEMBER',
+                'previous_status' => (string) $prevTotal,
+                'new_status' => (string) $remainingTotal,
+                'changed_by' => $changedBy,
+                'note' => "Reservasi {$reservation->reservation_code} dibatalkan/kedaluwarsa ({$reservation->participant_count} org) dan dikeluarkan dari kelompok.",
+            ]);
+
+            if ($remainingCount === 0 && $group->progress_status !== 'DONE') {
+                $group->status = 'BATAL';
+                $group->save();
+
+                foreach (GuideAssignment::where('group_id', $group->id)->where('assignment_status', 'DITUGASKAN')->get() as $assignment) {
+                    $assignment->assignment_status = 'DIBATALKAN';
+                    if (in_array($assignment->payment_status, ['BELUM_DIBAYAR', 'BELUM_DIPROSES'], true)) {
+                        $assignment->payment_status = 'DIBATALKAN';
+                    }
+                    $assignment->save();
+
+                    $hasOtherActive = GuideAssignment::where('guide_id', $assignment->guide_id)
+                        ->where('id', '!=', $assignment->id)
+                        ->where('assignment_status', 'DITUGASKAN')
+                        ->exists();
+
+                    if (!$hasOtherActive) {
+                        $guide = Guide::lockForUpdate()->find($assignment->guide_id);
+                        if ($guide && $guide->status === 'DITUGASKAN') {
+                            $guide->status = 'TERSEDIA';
+                            $guide->save();
+                        }
+                    }
+                }
+
+                return $group;
+            }
+
+            return $this->syncGroupAndMembers($group);
+        }
+
+        if ($group->schedule_id !== $reservation->schedule_id) {
+            $member->delete();
+            $remainingTotal = (int) GroupMember::where('group_id', $group->id)->sum('participant_count');
+
+            GroupStatusHistory::create([
+                'id' => (string) Str::uuid(),
+                'group_id' => $group->id,
+                'change_type' => 'MEMBER',
+                'previous_status' => (string) $prevTotal,
+                'new_status' => (string) $remainingTotal,
+                'changed_by' => $changedBy,
+                'note' => "Reservasi {$reservation->reservation_code} dipindahkan jadwal dan dikeluarkan dari kelompok.",
+            ]);
+
+            $this->syncGroupAndMembers($group);
+
+            $reservation->grouping_status = $this->defaultGroupingStatus($reservation);
+            $reservation->save();
+            return $group;
+        }
+
+        if ((int) $member->participant_count !== (int) $reservation->participant_count) {
+            $member->participant_count = (int) $reservation->participant_count;
+            $member->save();
+
+            $newTotal = (int) GroupMember::where('group_id', $group->id)->sum('participant_count');
+            GroupStatusHistory::create([
+                'id' => (string) Str::uuid(),
+                'group_id' => $group->id,
+                'change_type' => 'MEMBER',
+                'previous_status' => (string) $prevTotal,
+                'new_status' => (string) $newTotal,
+                'changed_by' => $changedBy,
+                'note' => "Jumlah peserta {$reservation->reservation_code} diperbarui menjadi {$reservation->participant_count} org.",
+            ]);
+        }
+
+        return $this->syncGroupAndMembers($group);
+    }
+
     protected function defaultGroupingStatus(Reservation $reservation): string
     {
-        if ($reservation->grouping_option === 'COMPLETE' || $reservation->participant_count >= 7) {
-            return 'KELOMPOK_LENGKAP';
+        if (in_array($reservation->reservation_status, SlotCapacityService::INACTIVE_RESERVATION_STATUSES, true)) {
+            return 'BATAL';
         }
-        if ($reservation->grouping_option === 'DEPART_NOW') {
-            return 'SIAP_BERANGKAT';
+        if ($reservation->reservation_status === 'SELESAI') {
+            return 'SELESAI';
+        }
+        if ((int) $reservation->participant_count >= 7) {
+            return 'KELOMPOK_LENGKAP';
         }
         return 'MENUNGGU_PENGELOMPOKAN';
     }

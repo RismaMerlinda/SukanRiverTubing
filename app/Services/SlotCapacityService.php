@@ -24,7 +24,10 @@ class SlotCapacityService
     {
         $expiredQuery = SlotHold::where('status', 'HELD')
             ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now());
+            ->where('expires_at', '<=', now())
+            ->whereDoesntHave('reservation.payment', function ($q) {
+                $q->whereIn('payment_status', ['WAITING_VERIFICATION', 'PAID']);
+            });
 
         if ($scheduleId) {
             $expiredQuery->where('schedule_id', $scheduleId);
@@ -38,6 +41,9 @@ class SlotCapacityService
             $query = SlotHold::where('status', 'HELD')
                 ->whereNotNull('expires_at')
                 ->where('expires_at', '<=', now())
+                ->whereDoesntHave('reservation.payment', function ($q) {
+                    $q->whereIn('payment_status', ['WAITING_VERIFICATION', 'PAID']);
+                })
                 ->lockForUpdate();
 
             if ($scheduleId) {
@@ -56,17 +62,18 @@ class SlotCapacityService
                 if ($reservation && $reservation->reservation_status === 'MENUNGGU_PEMBAYARAN') {
                     $reservation->reservation_status = 'KADALUARSA';
                     $reservation->save();
+                    app(GroupingService::class)->recalculateForReservation($reservation, 'SISTEM');
                 }
 
                 $payment = Payment::where('reservation_id', $hold->reservation_id)->lockForUpdate()->first();
-                if ($payment && in_array($payment->payment_status, ['UNPAID', 'PENDING'], true)) {
+                if ($payment && in_array($payment->payment_status, ['UNPAID', 'PENDING', 'REJECTED'], true)) {
                     $payment->payment_status = 'EXPIRED';
                     $payment->expired_at = $payment->expired_at ?? now();
                     $payment->save();
                 }
 
                 PaymentTransaction::where('reservation_id', $hold->reservation_id)
-                    ->where('payment_status', 'PENDING')
+                    ->whereIn('payment_status', ['PENDING', 'REJECTED'])
                     ->update([
                         'payment_status' => 'EXPIRED',
                         'transaction_status' => 'expire',

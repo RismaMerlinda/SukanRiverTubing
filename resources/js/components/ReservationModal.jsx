@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { PublicService } from '../services/api';
 import { formatDateID } from '../utils/dateHelper';
-import { loadMidtransSnap } from '../utils/midtransSnap';
 import { useRealtime } from '../contexts/RealtimeContext';
 
 export default function ReservationModal({ isOpen, onClose, preselectedScheduleId, settings, onReservationSuccess }) {
@@ -33,9 +32,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
   const [autoVerifyTimedOut, setAutoVerifyTimedOut] = useState(false);
   const [verificationTrigger, setVerificationTrigger] = useState('INITIAL'); // 'INITIAL' | 'SUCCESS' | 'PENDING' | 'CLOSED'
   const [reservationResult, setReservationResult] = useState(null);
-  const [snapToken, setSnapToken] = useState(null);
-  const [midtransConfig, setMidtransConfig] = useState(null);
-  const [viewMode, setViewMode] = useState('FORM'); // 'FORM' | 'PROCESSING' | 'PAID' | 'FAILED' | 'COD'
+  const [viewMode, setViewMode] = useState('FORM'); // 'FORM' | 'COD'
   const [errorMsg, setErrorMsg] = useState('');
 
   const pollTimerRef = useRef(null);
@@ -52,7 +49,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
     email: '',
     participant_count: 2,
     grouping_option: 'WAIT_GROUP',
-    payment_method: 'MIDTRANS',
+    payment_method: 'FULL_PAYMENT',
   });
 
   const pricePerPerson = Number(settings?.pricePerPerson ?? 25000);
@@ -128,18 +125,9 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
       setAutoVerifyTimedOut(false);
       setVerificationTrigger('INITIAL');
       setReservationResult(null);
-      setSnapToken(null);
       setViewMode('FORM');
       setErrorMsg('');
       loadSchedules(preselectedScheduleId);
-
-      PublicService.getMidtransConfig()
-        .then((res) => {
-          if (res.data?.success) {
-            setMidtransConfig(res.data.data);
-          }
-        })
-        .catch(() => {});
     } else {
       stopAutoPolling();
     }
@@ -169,11 +157,6 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
     const method = resData.latest_transaction?.payment_method || resData.payment?.payment_method;
 
     setReservationResult(resData);
-    if (resData.latest_transaction?.snap_token) {
-      setSnapToken(resData.latest_transaction.snap_token);
-    } else if (resData.snap_token) {
-      setSnapToken(resData.snap_token);
-    }
 
     if (txStatus === 'PAID') {
       stopAutoPolling();
@@ -190,23 +173,16 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
     } else if (['FAILED', 'CANCELLED', 'EXPIRED'].includes(txStatus) || ['BATAL', 'KADALUARSA', 'GAGAL'].includes(resData.reservation_status)) {
       stopAutoPolling();
       setViewMode('FAILED');
-    } else {
-      setViewMode('PROCESSING');
     }
   }, [stopAutoPolling, onReservationSuccess]);
 
-  const refreshReservationStatus = useCallback(async (code, verifyViaApi = true) => {
+  const refreshReservationStatus = useCallback(async (code) => {
     if (!code || isVerifyingRef.current) return null;
     try {
       isVerifyingRef.current = true;
       if (isMountedRef.current) setVerifying(true);
-      const res = verifyViaApi
-        ? await PublicService.verifyPayment(code)
-        : await PublicService.checkReservation(code);
-
-      const updated = verifyViaApi
-        ? res.data?.data
-        : (Array.isArray(res.data?.data) ? res.data.data[0] : null);
+      const res = await PublicService.checkReservation(code);
+      const updated = Array.isArray(res.data?.data) ? res.data.data[0] : null;
 
       if (updated && isMountedRef.current) {
         syncViewModeFromReservation(updated);
@@ -220,75 +196,6 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
       if (isMountedRef.current) setVerifying(false);
     }
   }, [syncViewModeFromReservation, broadcastLocal]);
-
-  const startAutoVerification = useCallback((code, { maxAttempts = 20, intervalMs = 2500, trigger = 'SUCCESS' } = {}) => {
-    if (!code) return;
-    stopAutoPolling();
-    setVerificationTrigger(trigger);
-    setAutoVerifyTimedOut(false);
-    setAutoVerifying(true);
-    setViewMode('PROCESSING');
-    pollAttemptsRef.current = 0;
-
-    const executeCheck = async () => {
-      if (!isMountedRef.current) {
-        stopAutoPolling();
-        return;
-      }
-
-      pollAttemptsRef.current += 1;
-      const updated = await refreshReservationStatus(code, true);
-
-      if (!isMountedRef.current) return;
-      if (updated && isTerminalReservationState(updated)) {
-        stopAutoPolling();
-        return;
-      }
-
-      if (pollAttemptsRef.current >= maxAttempts) {
-        stopAutoPolling();
-        setAutoVerifyTimedOut(true);
-        return;
-      }
-
-      pollTimerRef.current = setTimeout(executeCheck, intervalMs);
-    };
-
-    executeCheck();
-  }, [stopAutoPolling, refreshReservationStatus]);
-
-  const openSnapPopup = async (token, resCode) => {
-    if (!token) return;
-    try {
-      const cfg = midtransConfig || (await PublicService.getMidtransConfig()).data?.data;
-      if (!cfg?.client_key) {
-        setErrorMsg('Konfigurasi pembayaran digital belum tersedia. Pastikan API key Sandbox telah diisi pada .env.');
-        return;
-      }
-
-      const snap = await loadMidtransSnap(cfg.snap_js_url, cfg.client_key);
-      snap.pay(token, {
-        onSuccess: () => {
-          startAutoVerification(resCode, { maxAttempts: 20, intervalMs: 2500, trigger: 'SUCCESS' });
-        },
-        onPending: () => {
-          startAutoVerification(resCode, { maxAttempts: 18, intervalMs: 3000, trigger: 'PENDING' });
-        },
-        onError: () => {
-          stopAutoPolling();
-          setViewMode('FAILED');
-          refreshReservationStatus(resCode, true);
-        },
-        onClose: () => {
-          startAutoVerification(resCode, { maxAttempts: 10, intervalMs: 3000, trigger: 'CLOSED' });
-        },
-      });
-    } catch {
-      stopAutoPolling();
-      setErrorMsg('');
-      setViewMode('CONNECTION_ERROR');
-    }
-  };
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -334,16 +241,10 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
 
     try {
       setSubmitting(true);
-      const payload =
-        formData.payment_method === 'MIDTRANS'
-          ? { ...formData, checkout_mode: 'core_api' }
-          : formData;
-      const res = await PublicService.createReservation(payload);
+      const res = await PublicService.createReservation(formData);
       if (res.data?.success) {
         const resData = res.data.data;
-        const token = res.data.snap_token || resData.snap_token;
         setReservationResult(resData);
-        setSnapToken(token || null);
         broadcastLocal('schedule.capacity.updated', { schedule_id: resData.schedule_id });
         if (onReservationSuccess) {
           onReservationSuccess();
@@ -360,23 +261,9 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
         setViewMode('FORM');
       }
     } catch (err) {
-      const httpStatus = err.response?.status;
-      const errCode = err.response?.data?.error_code;
       const rawMsg = String(err.response?.data?.message || err.message || '');
-      const isTechnicalOrGatewayIssue =
-        httpStatus === 502 ||
-        httpStatus === 503 ||
-        ['CONNECTION_TIMEOUT', 'DNS_ERROR', 'SSL_ERROR', 'GATEWAY_ERROR', 'AUTH_ERROR', 'FORBIDDEN'].includes(errCode) ||
-        (!err.response && formData.payment_method !== 'ONSITE') ||
-        /curl error|timed out|failed to connect/i.test(rawMsg);
-
-      if (isTechnicalOrGatewayIssue) {
-        setErrorMsg('');
-        setViewMode('CONNECTION_ERROR');
-      } else {
-        setErrorMsg(rawMsg || 'Terjadi kesalahan saat memproses reservasi.');
-        setViewMode('FORM');
-      }
+      setErrorMsg(rawMsg || 'Terjadi kesalahan saat memproses reservasi.');
+      setViewMode('FORM');
     } finally {
       setSubmitting(false);
     }
@@ -518,27 +405,17 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
 
               {(autoVerifyTimedOut || verificationTrigger === 'CLOSED' || verificationTrigger === 'INITIAL') && (
                 <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                  {snapToken && (
-                    <button
-                      type="button"
-                      onClick={() => openSnapPopup(snapToken, reservationResult.reservation_code)}
-                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#247844] py-3 px-4 text-xs sm:text-sm font-bold text-white shadow-xs hover:bg-[#1e663a] transition-colors cursor-pointer"
-                    >
-                      <CreditCard className="w-4 h-4" />
-                      <span>Lanjutkan Pembayaran</span>
-                    </button>
-                  )}
-                  {autoVerifyTimedOut && (
-                    <button
-                      type="button"
-                      onClick={() => startAutoVerification(reservationResult.reservation_code, { maxAttempts: 12, intervalMs: 2500, trigger: 'SUCCESS' })}
-                      disabled={verifying}
-                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-[#247844] bg-white py-3 px-4 text-xs sm:text-sm font-bold text-[#247844] hover:bg-[#e5f2ea] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-4 h-4 ${verifying ? 'animate-spin' : ''}`} />
-                      <span>Coba Verifikasi Ulang</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate(`/pembayaran/${encodeURIComponent(reservationResult.reservation_code)}`);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#247844] py-3 px-4 text-xs sm:text-sm font-bold text-white shadow-xs hover:bg-[#1e663a] transition-colors cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Lanjutkan Pembayaran</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -952,9 +829,9 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {[
                     {
-                      id: 'MIDTRANS',
-                      title: 'Pembayaran Digital',
-                      sub: 'QRIS, Virtual Account, dan E-Wallet',
+                      id: 'FULL_PAYMENT',
+                      title: 'Pembayaran Lunas (QRIS / BCA)',
+                      sub: 'Scan QRIS atau Transfer Bank BCA & unggah bukti bayar',
                     },
                     {
                       id: 'ONSITE',

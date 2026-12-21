@@ -6,6 +6,8 @@ export default function AdminSettingsPage() {
   const [settings, setSettings] = useState({
     pricePerPerson: '25000',
     idealGroupSize: '7',
+    guideHonorRate: '',
+    guideHonorRateMode: 'PER_GUIDE',
     location: 'Desa Panembangan, Kec. Cilongok, Kab. Banyumas',
     whatsapp: '081234567890',
     bankName: 'BCA',
@@ -98,6 +100,35 @@ export default function AdminSettingsPage() {
                 required
                 className="w-full rounded-xl border border-[#dce4dd] p-2.5 text-[#18251c]"
               />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div>
+              <label className="block font-semibold mb-1">Tarif Standar Honor Pemandu (Rp)</label>
+              <input
+                type="number"
+                name="guideHonorRate"
+                min="0"
+                placeholder="Kosongkan jika mengikuti tarif masing-masing pemandu"
+                value={settings.guideHonorRate ?? ''}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-[#dce4dd] p-2.5 text-[#18251c]"
+              />
+              <p className="text-[11px] text-[#5d6a61] mt-1">
+                Perubahan tarif tidak mengubah nilai historis honor penugasan lama.
+              </p>
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Skema Tarif Penugasan Baru</label>
+              <select
+                name="guideHonorRateMode"
+                value={settings.guideHonorRateMode || 'PER_GUIDE'}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-[#dce4dd] p-2.5 text-[#18251c] bg-white"
+              >
+                <option value="PER_GUIDE">Gunakan Tarif per Pemandu (Data Pemandu)</option>
+                <option value="SYSTEM">Gunakan Tarif Standar Sistem untuk Penugasan Baru</option>
+              </select>
             </div>
           </div>
         </div>

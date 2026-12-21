@@ -32,17 +32,20 @@ class AdminDashboardService
         $confirmedReservations = Reservation::where('reservation_status', 'TERKONFIRMASI')->count();
 
         $pendingOnlineCount = Payment::whereNotIn('payment_method', ['ONSITE', 'COD'])
-            ->whereIn('payment_status', ['PENDING', 'UNPAID'])
+            ->whereIn('payment_status', ['PENDING', 'UNPAID', 'WAITING_VERIFICATION'])
             ->count();
         $pendingCodCount = Payment::whereIn('payment_method', ['ONSITE', 'COD'])
             ->whereIn('payment_status', ['PENDING', 'UNPAID'])
             ->count();
         $pendingPayments = $pendingOnlineCount + $pendingCodCount;
 
+        $waitingVerificationCount = Payment::where('payment_status', 'WAITING_VERIFICATION')->count();
+        $rejectedPaymentsCount = Payment::where('payment_status', 'REJECTED')->count();
+
         $paidOnlineCount = Payment::whereNotIn('payment_method', ['ONSITE', 'COD'])
             ->where('payment_status', 'PAID')
             ->count();
-        $failedPaymentsCount = Payment::whereIn('payment_status', ['FAILED', 'CANCELLED', 'EXPIRED'])->count();
+        $failedPaymentsCount = Payment::whereIn('payment_status', ['FAILED', 'CANCELLED', 'EXPIRED', 'REJECTED'])->count();
         $codReservationsCount = Payment::whereIn('payment_method', ['ONSITE', 'COD'])->count();
         $lateConflictCount = Reservation::where('late_payment_conflict', true)->count();
 
@@ -102,6 +105,8 @@ class AdminDashboardService
             'pending_online_count' => $pendingOnlineCount,
             'pending_cod_count' => $pendingCodCount,
             'paid_online_count' => $paidOnlineCount,
+            'waiting_verification_count' => $waitingVerificationCount,
+            'rejected_payments_count' => $rejectedPaymentsCount,
             'failed_payments_count' => $failedPaymentsCount,
             'cod_reservations_count' => $codReservationsCount,
             'late_conflict_count' => $lateConflictCount,

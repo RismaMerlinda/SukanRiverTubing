@@ -5,7 +5,7 @@ use App\Http\Controllers\ChangeRequestController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GroupingController;
 use App\Http\Controllers\GuideController;
-use App\Http\Controllers\MidtransController;
+use App\Http\Controllers\GuidePayrollController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\RealtimeController;
 use App\Http\Controllers\ReservationController;
@@ -26,13 +26,13 @@ Route::get('/public-summary', [SettingController::class, 'publicSummary']);
 Route::post('/reservations', [ReservationController::class, 'create']);
 Route::get('/reservations/check', [ReservationController::class, 'check']);
 Route::get('/reservations/{code}/ticket', [ReservationController::class, 'downloadTicket']);
-Route::post('/reservations/{code}/verify-payment', [MidtransController::class, 'verifyByReservationCode']);
+Route::get('/reservations/{code}/proof', [PaymentController::class, 'viewCustomerProof']);
 Route::post('/change-requests', [ReservationController::class, 'changeRequest']);
 
-// Midtrans Public Config, Core API Charge & Webhook Notification
-Route::get('/payments/midtrans/config', [MidtransController::class, 'config']);
-Route::post('/payments/midtrans/charge', [MidtransController::class, 'charge']);
-Route::post('/payments/midtrans/notification', [MidtransController::class, 'notification']);
+// Manual Payment Configuration & Proof Upload
+Route::get('/payments/config', [PaymentController::class, 'config']);
+Route::post('/payments/select-method', [PaymentController::class, 'selectMethod']);
+Route::post('/payments/upload-proof', [PaymentController::class, 'uploadProof']);
 
 // Real-Time SSE & Polling Fallback
 Route::get('/realtime/stream', [RealtimeController::class, 'stream']);
@@ -86,8 +86,21 @@ Route::middleware('jwt.admin')->prefix('admin')->group(function () {
     Route::get('/assignments/honors', [GuideController::class, 'honorList']);
     Route::patch('/assignments/{id}/honor-payment', [GuideController::class, 'updateHonorPayment']);
 
-    // Payments, Midtrans Transactions, COD Verification & WhatsApp Retry
+    // Weekly Guide Payroll (Penggajian Mingguan Pemandu)
+    Route::get('/payrolls', [GuidePayrollController::class, 'index']);
+    Route::post('/payrolls/periods', [GuidePayrollController::class, 'createPeriod']);
+    Route::patch('/payrolls/periods/{periodId}', [GuidePayrollController::class, 'updatePeriod']);
+    Route::post('/payrolls/periods/{periodId}/sync-guides', [GuidePayrollController::class, 'syncGuides']);
+    Route::patch('/payrolls/{id}/amount', [GuidePayrollController::class, 'updateAmount']);
+    Route::post('/payrolls/{id}/pay', [GuidePayrollController::class, 'confirmPayment']);
+    Route::get('/payrolls/guide/{guideId}/history', [GuidePayrollController::class, 'guideHistory']);
+
+    // Payments, Manual Verification, COD Verification & WhatsApp Retry
     Route::get('/payments', [PaymentController::class, 'index']);
+    Route::get('/payments/{id}', [PaymentController::class, 'show']);
+    Route::get('/payments/{id}/proof', [PaymentController::class, 'viewAdminProof']);
+    Route::post('/payments/{id}/approve', [PaymentController::class, 'approve']);
+    Route::post('/payments/{id}/reject', [PaymentController::class, 'reject']);
     Route::get('/transactions', [PaymentController::class, 'transactions']);
     Route::post('/payments/{id}/record', [PaymentController::class, 'record']);
     Route::post('/payments/{id}/verify-cod', [PaymentController::class, 'verifyCod']);

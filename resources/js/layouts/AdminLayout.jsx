@@ -32,7 +32,7 @@ export default function AdminLayout({ children }) {
     { name: 'Data Pemandu', path: '/admin/pemandu', icon: Compass },
     { name: 'Honor Pemandu', path: '/admin/honor-pemandu', icon: Coins },
     { name: 'Konfirmasi Perubahan', path: '/admin/konfirmasi', icon: CheckSquare },
-    { name: 'Verifikasi Pembayaran', path: '/admin/pembayaran', icon: CreditCard },
+    { name: 'Manajemen Pembayaran', path: '/admin/pembayaran', icon: CreditCard },
     { name: 'Laporan Rekap', path: '/admin/laporan', icon: BarChart3 },
     { name: 'Pengaturan Sistem', path: '/admin/pengaturan', icon: Settings },
   ];

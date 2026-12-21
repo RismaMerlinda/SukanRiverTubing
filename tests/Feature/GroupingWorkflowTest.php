@@ -91,8 +91,9 @@ class GroupingWorkflowTest extends TestCase
             ->assertStatus(201);
 
         $groupId = $applyRes->json('data.id');
-        $this->assertEquals('LENGKAP', $applyRes->json('data.status'));
-        $this->assertEquals('TERKELOMPOK', Reservation::findOrFail($r1)->grouping_status);
+        $this->assertEquals('KELOMPOK_LENGKAP', $applyRes->json('data.status'));
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($r1)->grouping_status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($r2)->grouping_status);
 
         // Fetch groups triggers OVERDUE auto-detection for past schedule
         $groupsList = $this->withHeader('Authorization', "Bearer {$token}")
@@ -217,5 +218,99 @@ class GroupingWorkflowTest extends TestCase
         $this->assertNull(Group::find($futureGrp));
         $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Reservation::findOrFail($r3)->grouping_status);
         $this->assertEquals(1, GuideAssignment::where('group_id', $groupId)->where('assignment_status', 'DIBATALKAN')->count());
+    }
+
+    public function test_grouping_status_auto_recalculates_on_join_cancel_and_separates_payment_status(): void
+    {
+        $token = $this->createAdminToken();
+
+        $schedule = Schedule::create([
+            'id' => (string) Str::uuid(),
+            'date' => '2026-12-28',
+            'time' => '09:00',
+            'capacity' => 7,
+            'status' => 'AKTIF',
+        ]);
+
+        // Booking A (3 pax, ONSITE) & Booking B (2 pax, QRIS)
+        $resAId = $this->postJson('/api/reservations', [
+            'schedule_id' => $schedule->id,
+            'name' => 'Andi Tiga',
+            'phone' => '081277770001',
+            'participant_count' => 3,
+            'payment_method' => 'ONSITE',
+        ])->assertStatus(201)->json('data.id');
+
+        $resB = $this->postJson('/api/reservations', [
+            'schedule_id' => $schedule->id,
+            'name' => 'Bela Dua',
+            'phone' => '081277770002',
+            'participant_count' => 2,
+            'payment_method' => 'QRIS',
+        ])->assertStatus(201)->json('data');
+
+        $resCId = $this->postJson('/api/reservations', [
+            'schedule_id' => $schedule->id,
+            'name' => 'Candra Dua',
+            'phone' => '081277770003',
+            'participant_count' => 2,
+            'payment_method' => 'ONSITE',
+        ])->assertStatus(201)->json('data.id');
+
+        // Upload proof & approve QRIS payment as PAID (LUNAS) — grouping must stay MENUNGGU_PENGELOMPOKAN since pax < 7
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $pngBinary = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+        );
+        $this->post('/api/payments/upload-proof', [
+            'reservation_code' => $resB['reservation_code'],
+            'payment_method' => 'QRIS',
+            'proof_image' => \Illuminate\Http\UploadedFile::fake()->createWithContent('qris-proof.png', $pngBinary),
+        ])->assertStatus(200);
+
+        $paymentId = \App\Models\Payment::where('reservation_id', $resB['id'])->firstOrFail()->id;
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/admin/payments/{$paymentId}/approve")
+            ->assertStatus(200);
+
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Reservation::findOrFail($resB['id'])->grouping_status);
+
+        // Combine A (3) + B (2) -> total 5 < 7 => status stays MENUNGGU_PENGELOMPOKAN even with PAID payment
+        $groupRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/admin/groups', [
+                'schedule_id' => $schedule->id,
+                'reservation_ids' => [$resAId, $resB['id']],
+            ])
+            ->assertStatus(201);
+
+        $groupId = $groupRes->json('data.id');
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', $groupRes->json('data.status'));
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Reservation::findOrFail($resAId)->grouping_status);
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Reservation::findOrFail($resB['id'])->grouping_status);
+
+        // Add C (2) -> total 7 >= 7 => auto transitions group & ALL members to KELOMPOK_LENGKAP
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/admin/groups/member', [
+                'group_id' => $groupId,
+                'reservation_id' => $resCId,
+            ])
+            ->assertStatus(201);
+
+        $this->assertEquals('KELOMPOK_LENGKAP', Group::findOrFail($groupId)->status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($resAId)->grouping_status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($resB['id'])->grouping_status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($resCId)->grouping_status);
+
+        // Cancel C -> C gets BATAL & is detached; group & remaining members drop to 5 < 7 -> MENUNGGU_PENGELOMPOKAN
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/admin/reservations/{$resCId}/status", [
+                'reservation_status' => 'BATAL',
+            ])
+            ->assertStatus(200);
+
+        $this->assertEquals('BATAL', Reservation::findOrFail($resCId)->grouping_status);
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Group::findOrFail($groupId)->status);
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Reservation::findOrFail($resAId)->grouping_status);
+        $this->assertEquals('MENUNGGU_PENGELOMPOKAN', Reservation::findOrFail($resB['id'])->grouping_status);
     }
 }

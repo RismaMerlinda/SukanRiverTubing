@@ -11,8 +11,8 @@ use App\Models\Reservation;
 use App\Models\Schedule;
 use App\Services\JwtService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -116,25 +116,29 @@ class TwoWayIntegrationTest extends TestCase
         $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
     }
 
-    public function test_online_reservation_fails_cleanly_before_db_write_if_midtrans_unconfigured(): void
+    public function test_manual_payment_config_and_server_side_price_calculation(): void
     {
-        Config::set('services.midtrans.server_key', '');
-        Config::set('services.midtrans.client_key', '');
+        $cfg = $this->getJson('/api/payments/config')->assertStatus(200);
+        $methods = collect($cfg->json('data.methods'))->pluck('id');
+        $this->assertTrue($methods->contains('QRIS'));
+        $this->assertTrue($methods->contains('BCA_TRANSFER'));
 
         $schedule = $this->createSchedule('10:00');
 
+        // Send manipulated total_price from client; backend must compute 2 * 25000 = 50000
         $res = $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'No Gateway',
+            'name' => 'Server Price Guard',
             'phone' => '081211112222',
             'participant_count' => 2,
-            'payment_method' => 'MIDTRANS',
+            'payment_method' => 'FULL_PAYMENT',
+            'total_price' => 1000,
         ]);
 
-        $res->assertStatus(422);
-        $this->assertEquals(0, Reservation::count());
-        $this->assertEquals(0, Payment::count());
-        $this->assertEquals(0, PaymentTransaction::count());
+        $res->assertStatus(201);
+        $this->assertEquals(50000, $res->json('data.total_price'));
+        $this->assertEquals(50000, $res->json('data.payment.total_amount'));
+        $this->assertEquals('PENDING', $res->json('data.payment.payment_status'));
     }
 
     public function test_admin_schedule_updates_and_inactive_toggle_sync_to_public(): void
@@ -423,7 +427,9 @@ class TwoWayIntegrationTest extends TestCase
             ])
             ->assertStatus(201);
 
-        $this->assertEquals('LENGKAP', Group::findOrFail($groupId)->status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Group::findOrFail($groupId)->status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($resA->json('data.id'))->grouping_status);
+        $this->assertEquals('KELOMPOK_LENGKAP', Reservation::findOrFail($resA2->json('data.id'))->grouping_status);
 
         // Duplikat member ditolak 422
         $this->withHeader('Authorization', "Bearer {$token}")
@@ -527,128 +533,54 @@ class TwoWayIntegrationTest extends TestCase
         ]);
     }
 
-    public function test_core_api_custom_checkout_va_channel_switch_qris_and_webhook_settlement(): void
+    public function test_manual_qris_upload_admin_approve_dashboard_revenue_and_pdf_ticket(): void
     {
+        Storage::fake('local');
         [, $token] = $this->createAdminToken();
         $schedule = $this->createSchedule('11:00');
 
-        // 1. Config endpoint lists Core API enabled & channels without exposing server_key
-        $cfgRes = $this->getJson('/api/payments/midtrans/config')->assertStatus(200);
-        $this->assertTrue($cfgRes->json('data.core_api_enabled'));
-        $channels = collect($cfgRes->json('data.available_channels'))->pluck('id');
-        $this->assertTrue($channels->contains('qris'));
-        $this->assertTrue($channels->contains('bca_va'));
-        $this->assertTrue($channels->contains('gopay'));
-        $this->assertTrue($channels->contains('mandiri_bill'));
-
-        // 2. Create reservation with checkout_mode=core_api (no Snap token created)
         $bookRes = $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'Sari Custom Checkout',
+            'name' => 'Sari Manual QRIS',
             'phone' => '081288887777',
             'participant_count' => 3,
-            'payment_method' => 'MIDTRANS',
-            'checkout_mode' => 'core_api',
+            'payment_method' => 'FULL_PAYMENT',
         ])->assertStatus(201);
 
         $resId = $bookRes->json('data.id');
         $resCode = $bookRes->json('data.reservation_code');
-        $firstOrderId = $bookRes->json('order_id');
-        $this->assertNull($bookRes->json('snap_token'));
+        $paymentId = $bookRes->json('data.payment.id');
 
-        // 3. Charge BCA VA via Core API
-        Http::fake([
-            'https://api.sandbox.midtrans.com/v2/charge' => Http::sequence()
-                ->push([
-                    'status_code' => '201',
-                    'status_message' => 'Success, Bank Transfer transaction is created',
-                    'transaction_id' => 'core-tx-va-001',
-                    'order_id' => $firstOrderId,
-                    'gross_amount' => '75000.00',
-                    'payment_type' => 'bank_transfer',
-                    'transaction_status' => 'pending',
-                    'fraud_status' => 'accept',
-                    'va_numbers' => [['bank' => 'bca', 'va_number' => '12345000111222']],
-                    'expiry_time' => now()->addMinutes(15)->format('Y-m-d H:i:s'),
-                ], 200)
-                ->push([
-                    'status_code' => '201',
-                    'status_message' => 'Qris transaction is created',
-                    'transaction_id' => 'core-tx-qris-002',
-                    'order_id' => $firstOrderId,
-                    'gross_amount' => '75000.00',
-                    'payment_type' => 'qris',
-                    'transaction_status' => 'pending',
-                    'fraud_status' => 'accept',
-                    'qr_string' => '000201010212MOCKQRSTRING',
-                    'actions' => [
-                        ['name' => 'generate-qr-code-v2', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/mock/qr-code'],
-                    ],
-                    'expiry_time' => now()->addMinutes(15)->format('Y-m-d H:i:s'),
-                ], 200),
-            'https://api.sandbox.midtrans.com/v2/*/cancel' => Http::response(['status_code' => '200'], 200),
-        ]);
+        $pngBinary = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $file = UploadedFile::fake()->createWithContent('bukti-qris.png', $pngBinary);
 
-        $vaCharge = $this->postJson('/api/payments/midtrans/charge', [
+        $this->post('/api/payments/upload-proof', [
             'reservation_code' => $resCode,
-            'channel' => 'bca_va',
-        ])->assertStatus(200);
+            'payment_method' => 'QRIS',
+            'proof_image' => $file,
+        ])->assertStatus(200)
+            ->assertJsonPath('data.payment.payment_status', 'WAITING_VERIFICATION')
+            ->assertJsonPath('data.payment.payment_method', 'QRIS');
 
-        $this->assertEquals('12345000111222', $vaCharge->json('data.instructions.va_number'));
-        $this->assertEquals('BCA', $vaCharge->json('data.instructions.bank'));
-
-        // Re-request same channel -> idempotent reuse (no extra /v2/charge HTTP call)
-        $vaReuse = $this->postJson('/api/payments/midtrans/charge', [
-            'reservation_code' => $resCode,
-            'channel' => 'bca_va',
-        ])->assertStatus(200);
-        $this->assertEquals('12345000111222', $vaReuse->json('data.instructions.va_number'));
-
-        // 4. Switch method to QRIS -> cancels old order & issues QR instructions with fresh order_id
-        $qrisCharge = $this->postJson('/api/payments/midtrans/charge', [
-            'reservation_code' => $resCode,
-            'channel' => 'qris',
-        ])->assertStatus(200);
-
-        $this->assertEquals('qris', $qrisCharge->json('data.instructions.channel'));
-        $this->assertEquals('https://api.sandbox.midtrans.com/v2/qris/mock/qr-code', $qrisCharge->json('data.instructions.qr_image_url'));
-        $activeOrderId = $qrisCharge->json('data.transaction.order_id');
-        $this->assertNotEquals($firstOrderId, $activeOrderId);
-
-        // 5. Settlement webhook confirms reservation & updates Admin Dashboard revenue
-        $sig = hash('sha512', $activeOrderId . '200' . '75000.00' . config('services.midtrans.server_key'));
-        Http::fake([
-            "https://api.sandbox.midtrans.com/v2/{$activeOrderId}/status" => Http::response([
-                'order_id' => $activeOrderId,
-                'transaction_id' => 'core-tx-qris-002',
-                'transaction_status' => 'settlement',
-                'fraud_status' => 'accept',
-                'payment_type' => 'qris',
-                'status_code' => '200',
-                'gross_amount' => '75000.00',
-            ], 200),
-        ]);
-
-        $this->postJson('/api/payments/midtrans/notification', [
-            'order_id' => $activeOrderId,
-            'status_code' => '200',
-            'gross_amount' => '75000.00',
-            'transaction_status' => 'settlement',
-            'signature_key' => $sig,
-        ])->assertStatus(200);
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/admin/payments/{$paymentId}/approve", [
+                'note' => 'Mutasi QRIS sesuai',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.payment_status', 'PAID');
 
         $this->assertDatabaseHas('reservations', [
             'id' => $resId,
             'reservation_status' => 'TERKONFIRMASI',
-        ]);
-        $this->assertDatabaseHas('payments', [
-            'reservation_id' => $resId,
-            'payment_status' => 'PAID',
         ]);
 
         $stats = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/admin/stats')
             ->assertStatus(200);
         $this->assertEquals(75000, $stats->json('data.total_revenue'));
+
+        $pdfRes = $this->get("/api/reservations/{$resCode}/ticket");
+        $pdfRes->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
     }
 }

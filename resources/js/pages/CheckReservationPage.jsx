@@ -8,6 +8,9 @@ import {
   RefreshCw,
   Download,
   CreditCard,
+  Upload,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { PublicService } from '../services/api';
 import { useRealtime } from '../contexts/RealtimeContext';
@@ -19,7 +22,6 @@ export default function CheckReservationPage() {
   const [query, setQuery] = useState(initialCode);
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [verifyingCode, setVerifyingCode] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedResForChange, setSelectedResForChange] = useState(null);
 
@@ -35,27 +37,7 @@ export default function CheckReservationPage() {
       setErrorMsg('');
       const res = await PublicService.checkReservation(clean);
       if (res.data?.success) {
-        const list = res.data.data;
-        setResults(list);
-        // Automatically check Midtrans gateway status once if landing with a specific reservation code that is still PENDING digital payment
-        if (Array.isArray(list) && list.length === 1) {
-          const item = list[0];
-          const txStatus = item?.latest_transaction?.payment_status || item?.payment?.payment_status;
-          const method = item?.latest_transaction?.payment_method || item?.payment?.payment_method;
-          if (!silent && txStatus === 'PENDING' && method === 'MIDTRANS' && item?.reservation_code?.toUpperCase() === clean.toUpperCase()) {
-            try {
-              setVerifyingCode(item.reservation_code);
-              const verifiedRes = await PublicService.verifyPayment(item.reservation_code);
-              if (verifiedRes.data?.success && verifiedRes.data?.data) {
-                setResults([verifiedRes.data.data]);
-              }
-            } catch {
-              // Ignore passive redirect check failure and keep existing result
-            } finally {
-              setVerifyingCode(null);
-            }
-          }
-        }
+        setResults(res.data.data);
       } else if (!silent) {
         setErrorMsg('Data reservasi tidak ditemukan.');
       }
@@ -82,77 +64,9 @@ export default function CheckReservationPage() {
     }
   );
 
-  const pendingOnlineCode = React.useMemo(() => {
-    if (!Array.isArray(results)) return null;
-    const match = results.find((item) => {
-      const st = item?.latest_transaction?.payment_status || item?.payment?.payment_status;
-      const method = item?.latest_transaction?.payment_method || item?.payment?.payment_method;
-      return st === 'PENDING' && method === 'MIDTRANS';
-    });
-    return match?.reservation_code || null;
-  }, [results]);
-
-  useEffect(() => {
-    if (!pendingOnlineCode) return undefined;
-
-    let cancelled = false;
-    let timerId = null;
-
-    const pollVerify = async () => {
-      try {
-        await PublicService.verifyPayment(pendingOnlineCode);
-        if (!cancelled) {
-          await runSearch(query || pendingOnlineCode, true);
-        }
-      } catch {
-        // ignore transient error during background poll
-      }
-      if (!cancelled) {
-        timerId = setTimeout(pollVerify, 3000);
-      }
-    };
-
-    timerId = setTimeout(pollVerify, 3000);
-
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        PublicService.verifyPayment(pendingOnlineCode)
-          .then(() => !cancelled && runSearch(query || pendingOnlineCode, true))
-          .catch(() => {});
-      }
-    };
-
-    window.addEventListener('focus', onVisible);
-    document.addEventListener('visibilitychange', onVisible);
-
-    return () => {
-      cancelled = true;
-      if (timerId) clearTimeout(timerId);
-      window.removeEventListener('focus', onVisible);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [pendingOnlineCode, query, runSearch]);
-
   const handleSearch = (e) => {
     e.preventDefault();
     runSearch(query);
-  };
-
-  const handleVerifyPayment = async (code) => {
-    try {
-      setVerifyingCode(code);
-      setErrorMsg('');
-      const verifyRes = await PublicService.verifyPayment(code);
-      if (verifyRes.data?.success === false && verifyRes.data?.message) {
-        setErrorMsg(verifyRes.data.message);
-      }
-      await runSearch(query || code, true);
-    } catch (err) {
-      setErrorMsg(err.response?.data?.message || 'Gagal memverifikasi status pembayaran ke server. Silakan coba lagi.');
-      await runSearch(query || code, true);
-    } finally {
-      setVerifyingCode(null);
-    }
   };
 
   const getStatusBadge = (status) => {
@@ -175,10 +89,101 @@ export default function CheckReservationPage() {
     }
   };
 
+  const getPaymentDisplay = (res) => {
+    const paymentStatus = String(res.payment?.payment_status || 'UNPAID').toUpperCase();
+    const resStatus = String(res.reservation_status || '').toUpperCase();
+    const method = String(res.payment?.payment_method || '').toUpperCase();
+    const isOnsite = method === 'ONSITE' || method === 'COD';
+
+    if (paymentStatus === 'PAID') {
+      return {
+        label: 'LUNAS / TERKONFIRMASI',
+        badgeCls: 'bg-[#e5f2ea] text-[#247844]',
+        note: 'Pembayaran berhasil diverifikasi oleh admin.',
+        noteCls: 'text-[#247844]',
+        canPay: false,
+        canReupload: false,
+        isPaid: true,
+      };
+    }
+
+    if (paymentStatus === 'WAITING_VERIFICATION') {
+      return {
+        label: 'MENUNGGU VERIFIKASI',
+        badgeCls: 'bg-sky-100 text-sky-800',
+        note: 'Bukti pembayaran Anda telah diterima dan sedang diperiksa oleh admin.',
+        noteCls: 'text-sky-800',
+        canPay: false,
+        canReupload: false,
+        isPaid: false,
+      };
+    }
+
+    if (paymentStatus === 'REJECTED') {
+      return {
+        label: 'PEMBAYARAN DITOLAK',
+        badgeCls: 'bg-rose-100 text-rose-800',
+        note: res.payment?.rejection_reason
+          ? `Alasan penolakan: ${res.payment.rejection_reason}`
+          : 'Bukti pembayaran ditolak oleh admin. Silakan unggah ulang bukti yang valid.',
+        noteCls: 'text-rose-700',
+        canPay: false,
+        canReupload: !['BATAL', 'KADALUARSA', 'GAGAL'].includes(resStatus),
+        isPaid: false,
+      };
+    }
+
+    if (paymentStatus === 'EXPIRED' || resStatus === 'KADALUARSA') {
+      return {
+        label: 'KADALUARSA',
+        badgeCls: 'bg-rose-100 text-rose-800',
+        note: 'Batas waktu pembayaran telah berakhir.',
+        noteCls: 'text-rose-700',
+        canPay: false,
+        canReupload: false,
+        isPaid: false,
+      };
+    }
+
+    if (['CANCELLED', 'FAILED'].includes(paymentStatus) || ['BATAL', 'GAGAL'].includes(resStatus)) {
+      return {
+        label: 'DIBATALKAN',
+        badgeCls: 'bg-slate-100 text-slate-700',
+        note: 'Reservasi ini telah dibatalkan.',
+        noteCls: 'text-slate-600',
+        canPay: false,
+        canReupload: false,
+        isPaid: false,
+      };
+    }
+
+    if (isOnsite) {
+      return {
+        label: 'BELUM BAYAR (BAYAR DI LOKASI)',
+        badgeCls: 'bg-amber-100 text-amber-800',
+        note: 'Pembayaran dilakukan tunai di kasir basecamp Panembangan saat kedatangan.',
+        noteCls: 'text-amber-800',
+        canPay: false,
+        canReupload: false,
+        isPaid: false,
+      };
+    }
+
+    return {
+      label: 'BELUM BAYAR',
+      badgeCls: 'bg-amber-100 text-amber-800',
+      note: 'Silakan selesaikan pembayaran melalui QRIS atau Transfer Bank BCA dan unggah bukti pembayaran.',
+      noteCls: 'text-amber-800',
+      canPay: !['BATAL', 'KADALUARSA', 'GAGAL'].includes(resStatus),
+      canReupload: false,
+      isPaid: false,
+    };
+  };
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 space-y-8">
       <div className="text-center max-w-xl mx-auto space-y-2">
-        <span className="text-xs font-bold tracking-wider uppercase text-[#247844]">Cek Tiket & Status</span>
+        <span className="text-xs font-bold tracking-wider uppercase text-[#247844]">Cek Tiket &amp; Status</span>
         <h1 className="text-3xl font-extrabold text-[#18251c]">Lacak Reservasi Anda</h1>
         <p className="text-sm text-[#5d6a61]">
           Cari berdasarkan Kode Reservasi (contoh: SRT-261208-001) atau nomor WhatsApp yang Anda gunakan saat pemesanan.
@@ -223,9 +228,7 @@ export default function CheckReservationPage() {
             </div>
           ) : (
             results.map((res) => {
-              const paymentStatus = res.latest_transaction?.payment_status || res.payment?.payment_status;
-              const isPaid = paymentStatus === 'PAID';
-              const isPendingOnline = paymentStatus === 'PENDING' && res.latest_transaction?.snap_token;
+              const payDisplay = getPaymentDisplay(res);
 
               return (
                 <div key={res.id} className="rounded-2xl border border-[#dce4dd] bg-white p-6 shadow-sm space-y-6">
@@ -272,43 +275,37 @@ export default function CheckReservationPage() {
                   </div>
 
                   {res.payment && (
-                    <div className="p-4 bg-[#fcfefc] rounded-xl border border-[#dce4dd] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                      <div>
-                        <span className="text-xs text-[#5d6a61]">
-                          Rincian Biaya ({res.latest_transaction?.order_id || res.payment.order_id || '-'}):
-                        </span>
-                        <div className="text-base font-bold text-[#18251c]">
-                          Total Rp {Number(res.payment.total_amount).toLocaleString('id-ID')}
+                    <div className="p-4 bg-[#fcfefc] rounded-xl border border-[#dce4dd] space-y-3">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div>
+                          <span className="text-xs text-[#5d6a61]">
+                            Rincian Pembayaran ({res.payment.order_id || res.latest_transaction?.order_id || '-'}):
+                          </span>
+                          <div className="text-base font-bold text-[#18251c]">
+                            Total Rp {Number(res.payment.total_amount).toLocaleString('id-ID')}
+                          </div>
+                          <div className="text-xs text-[#5d6a61]">
+                            Dibayar: Rp {Number(res.payment.amount_paid).toLocaleString('id-ID')} | Sisa: Rp {Number(res.payment.remaining_amount).toLocaleString('id-ID')}
+                          </div>
                         </div>
-                        <div className="text-xs text-[#5d6a61]">
-                          Dibayar: Rp {Number(res.payment.amount_paid).toLocaleString('id-ID')} | Sisa: Rp {Number(res.payment.remaining_amount).toLocaleString('id-ID')}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
-                          isPaid
-                            ? 'bg-[#e5f2ea] text-[#247844]'
-                            : ['FAILED', 'CANCELLED', 'EXPIRED'].includes(paymentStatus)
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {isPaid ? 'LUNAS' : paymentStatus === 'PENDING' ? 'Menunggu Pembayaran' : 'Belum Lunas'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${payDisplay.badgeCls}`}>
+                            {payDisplay.label}
+                          </span>
 
-                        {isPaid && (
-                          <a
-                            href={PublicService.getTicketUrl(res.reservation_code)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#247844] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e663a]"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>Unduh E-Tiket</span>
-                          </a>
-                        )}
+                          {payDisplay.isPaid && (
+                            <a
+                              href={PublicService.getTicketUrl(res.reservation_code)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#247844] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e663a]"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Unduh E-Tiket</span>
+                            </a>
+                          )}
 
-                        {isPendingOnline && (
-                          <>
+                          {payDisplay.canPay && (
                             <Link
                               to={`/pembayaran/${encodeURIComponent(res.reservation_code)}`}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-[#247844] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e663a]"
@@ -316,17 +313,29 @@ export default function CheckReservationPage() {
                               <CreditCard className="w-3.5 h-3.5" />
                               <span>Bayar Sekarang</span>
                             </Link>
-                            <button
-                              type="button"
-                              onClick={() => handleVerifyPayment(res.reservation_code)}
-                              disabled={verifyingCode === res.reservation_code}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#247844] px-3 py-1.5 text-xs font-bold text-[#247844] hover:bg-[#e5f2ea] cursor-pointer"
+                          )}
+
+                          {payDisplay.canReupload && (
+                            <Link
+                              to={`/pembayaran/${encodeURIComponent(res.reservation_code)}`}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
                             >
-                              <RefreshCw className={`w-3.5 h-3.5 ${verifyingCode === res.reservation_code ? 'animate-spin' : ''}`} />
-                              <span>Cek Status</span>
-                            </button>
-                          </>
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Upload Ulang Bukti Pembayaran</span>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className={`text-xs font-medium flex items-start gap-1.5 pt-2 border-t border-[#e8eee9] ${payDisplay.noteCls}`}>
+                        {payDisplay.isPaid ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        ) : res.payment.payment_status === 'REJECTED' ? (
+                          <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        ) : (
+                          <Clock className="w-4 h-4 shrink-0 mt-0.5" />
                         )}
+                        <span>{payDisplay.note}</span>
                       </div>
                     </div>
                   )}

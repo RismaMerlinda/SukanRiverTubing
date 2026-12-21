@@ -290,7 +290,7 @@ export default function HomePage({ onOpenBooking }) {
             {
               step: '03',
               title: 'Pilih Metode Pembayaran',
-              desc: 'Tersedia Pembayaran Digital (QRIS, Virtual Account, E-Wallet) atau Bayar di Lokasi saat tiba.',
+              desc: 'Tersedia Pembayaran Lunas (QRIS & Transfer Bank BCA dengan upload bukti) atau Bayar di Lokasi saat tiba.',
             },
             {
               step: '04',
