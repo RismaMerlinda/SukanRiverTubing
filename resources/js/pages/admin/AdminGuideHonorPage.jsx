@@ -61,7 +61,7 @@ function getActionLabel(actionType) {
   }
 }
 
-export default function AdminGuideHonorPage() {
+export default function AdminGuideHonorPage({ embedded = false, onPayrollSynced = null }) {
   const [periods, setPeriods] = useState([]);
   const [selectedPeriod, setSelectedPeriod] = useState(null);
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
@@ -289,6 +289,7 @@ export default function AdminGuideHonorPage() {
       showToast('success', res.data?.message || 'Nominal honor berhasil disimpan.');
       setEditingPayroll(null);
       await loadPayrolls(selectedPeriod?.id || '', true);
+      if (onPayrollSynced) onPayrollSynced();
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Gagal menyimpan nominal honor.');
     } finally {
@@ -320,6 +321,7 @@ export default function AdminGuideHonorPage() {
       showToast('success', res.data?.message || 'Pembayaran honor mingguan dikonfirmasi.');
       setPayingPayroll(null);
       await loadPayrolls(selectedPeriod?.id || '', true);
+      if (onPayrollSynced) onPayrollSynced();
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Gagal mengonfirmasi pembayaran honor.');
     } finally {
@@ -374,46 +376,70 @@ export default function AdminGuideHonorPage() {
   return (
     <div className="space-y-6">
       {/* HEADER */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#e6ece7] pb-4">
-        <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11px] font-medium text-[#5d6a61] mb-1">
-            <Link to="/admin/dashboard" className="hover:text-[#18251c] transition-colors">
-              Admin Portal
-            </Link>
-            <ChevronRight className="w-3 h-3 text-[#8ca393]" />
-            <span>Operasional</span>
-            <ChevronRight className="w-3 h-3 text-[#8ca393]" />
-            <span className="text-[#18251c] font-semibold">Honor Pemandu</span>
-          </nav>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#18251c] leading-tight">
-            Penggajian Mingguan Pemandu
-          </h2>
-          <p className="text-xs text-[#5d6a61] mt-0.5">
-            Kelola periode mingguan, input nominal honor pemandu sesuai kebijakan Sukan River, dan catat pembayaran resmi.
-          </p>
-        </div>
+      {!embedded && (
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#e6ece7] pb-4">
+          <div className="min-w-0">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11px] font-medium text-[#5d6a61] mb-1">
+              <Link to="/admin/dashboard" className="hover:text-[#18251c] transition-colors">
+                Admin Portal
+              </Link>
+              <ChevronRight className="w-3 h-3 text-[#8ca393]" />
+              <span>Operasional</span>
+              <ChevronRight className="w-3 h-3 text-[#8ca393]" />
+              <span className="text-[#18251c] font-semibold">Pengeluaran</span>
+            </nav>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#18251c] leading-tight">
+              Penggajian Mingguan Pemandu
+            </h2>
+            <p className="text-xs text-[#5d6a61] mt-0.5">
+              Kelola periode mingguan, input nominal honor pemandu sesuai kebijakan Sukan River, dan catat pembayaran resmi.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => loadPayrolls(selectedPeriod?.id || '', true)}
+              disabled={refreshing || loading}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dce4dd] bg-white px-3 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] disabled:opacity-50 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#5d6a61] ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Muat Ulang</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenCreatePeriod}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#247844] px-3.5 text-xs font-semibold text-white hover:bg-[#1e663a] cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Buat Periode Baru</span>
+            </button>
+          </div>
+        </header>
+      )}
+
+      {embedded && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => loadPayrolls(selectedPeriod?.id || '', true)}
             disabled={refreshing || loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dce4dd] bg-white px-3 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] disabled:opacity-50 cursor-pointer whitespace-nowrap transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#dce4dd] bg-white px-3 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#5d6a61] ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Muat Ulang</span>
           </button>
-
           <button
             type="button"
             onClick={handleOpenCreatePeriod}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#247844] px-3.5 text-xs font-semibold text-white hover:bg-[#1e663a] cursor-pointer whitespace-nowrap transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#247844] px-3 text-xs font-semibold text-white hover:bg-[#1e663a] cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Buat Periode Baru</span>
+            <span>Buat Periode</span>
           </button>
         </div>
-      </header>
+      )}
 
       {/* FEEDBACK TOAST */}
       {feedback && (

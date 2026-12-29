@@ -16,7 +16,9 @@ class Schedule extends Model
         'date',
         'time',
         'capacity',
+        'daily_capacity',
         'status',
+        'template_id',
     ];
 
     public function reservations(): HasMany
@@ -32,6 +34,11 @@ class Schedule extends Model
     public function groups(): HasMany
     {
         return $this->hasMany(Group::class, 'schedule_id');
+    }
+
+    public function template(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ScheduleTemplate::class, 'template_id');
     }
 
     public function assignments(): HasMany

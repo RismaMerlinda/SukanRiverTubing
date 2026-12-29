@@ -3,11 +3,13 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChangeRequestController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GroupingController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\GuidePayrollController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\RealtimeController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SettingController;
@@ -56,9 +58,20 @@ Route::middleware('jwt.admin')->prefix('admin')->group(function () {
     Route::patch('/reservations/{id}/status', [ReservationController::class, 'updateStatus']);
     Route::patch('/reservations/{id}/grouping', [ReservationController::class, 'updateGroupingStatus']);
 
-    // Schedules
+    // Schedules & Automatic Schedule Generator
     Route::get('/schedules', [ScheduleController::class, 'index']);
+    Route::get('/schedules/manage', [ScheduleController::class, 'adminIndex']);
+    Route::get('/schedules/config', [ScheduleController::class, 'getOperationalConfig']);
+    Route::post('/schedules/config', [ScheduleController::class, 'saveOperationalConfig']);
     Route::get('/schedules/calendar-summary', [ScheduleController::class, 'calendarSummary']);
+    Route::post('/schedules/preview', [ScheduleController::class, 'previewGenerate']);
+    Route::post('/schedules/generate', [ScheduleController::class, 'generate']);
+    Route::patch('/schedules/bulk-update', [ScheduleController::class, 'bulkUpdate']);
+    Route::post('/schedules/bulk-delete', [ScheduleController::class, 'bulkDelete']);
+    Route::get('/schedule-templates', [ScheduleController::class, 'templates']);
+    Route::post('/schedule-templates', [ScheduleController::class, 'storeTemplate']);
+    Route::delete('/schedule-templates/{id}', [ScheduleController::class, 'deleteTemplate']);
+    Route::post('/schedule-templates/{id}/extend', [ScheduleController::class, 'extendFromTemplate']);
     Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
     Route::post('/schedules', [ScheduleController::class, 'store']);
     Route::put('/schedules/{id}', [ScheduleController::class, 'update']);
@@ -94,6 +107,23 @@ Route::middleware('jwt.admin')->prefix('admin')->group(function () {
     Route::patch('/payrolls/{id}/amount', [GuidePayrollController::class, 'updateAmount']);
     Route::post('/payrolls/{id}/pay', [GuidePayrollController::class, 'confirmPayment']);
     Route::get('/payrolls/guide/{guideId}/history', [GuidePayrollController::class, 'guideHistory']);
+
+    // Pengeluaran Operasional (Expenses & Categories)
+    Route::get('/expense-categories', [ExpenseController::class, 'categories']);
+    Route::post('/expense-categories', [ExpenseController::class, 'storeCategory']);
+    Route::put('/expense-categories/{id}', [ExpenseController::class, 'updateCategory']);
+    Route::get('/expenses', [ExpenseController::class, 'index']);
+    Route::get('/expenses/{id}', [ExpenseController::class, 'show']);
+    Route::get('/expenses/{id}/proof', [ExpenseController::class, 'viewProof']);
+    Route::post('/expenses', [ExpenseController::class, 'store']);
+    Route::post('/expenses/{id}', [ExpenseController::class, 'update']);
+    Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
+    Route::post('/expenses/{id}/cancel', [ExpenseController::class, 'cancel']);
+
+    // Laporan Rekapitulasi Keuangan & Ekspor Excel/PDF
+    Route::get('/reports/financial', [ReportController::class, 'financial']);
+    Route::get('/reports/export/excel', [ReportController::class, 'exportExcel']);
+    Route::get('/reports/export/pdf', [ReportController::class, 'exportPdf']);
 
     // Payments, Manual Verification, COD Verification & WhatsApp Retry
     Route::get('/payments', [PaymentController::class, 'index']);

@@ -6,6 +6,7 @@ use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Models\Reservation;
 use App\Models\Schedule;
+use App\Models\Setting;
 use App\Models\SlotHold;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,30 @@ class SlotCapacityService
     public function __construct(
         protected RealtimeEventService $realtime
     ) {}
+
+    public function getDailyMaxCapacity(?string $date = null, ?Schedule $schedule = null): ?int
+    {
+        return null;
+    }
+
+    public function getIdealGroupSize(): int
+    {
+        return max(1, (int) Setting::get('idealGroupSize', 7));
+    }
+
+    public function getDailyBookedParticipants(string $date, ?string $excludeReservationId = null): int
+    {
+        $scheduleIds = Schedule::where('date', $date)->pluck('id');
+        if ($scheduleIds->isEmpty()) {
+            return 0;
+        }
+
+        return (int) Reservation::whereIn('schedule_id', $scheduleIds)
+            ->when($excludeReservationId, fn ($q) => $q->where('id', '!=', $excludeReservationId))
+            ->whereNotIn('reservation_status', self::INACTIVE_RESERVATION_STATUSES)
+            ->where('late_payment_conflict', false)
+            ->sum('participant_count');
+    }
 
     /**
      * Release any expired temporary slot holds and update affected schedule capacities.
@@ -97,7 +122,6 @@ class SlotCapacityService
             return $affected;
         });
 
-        // Emit realtime events outside transaction so subscribers observe committed DB state
         foreach ($released as $item) {
             $this->realtime->emit('reservation.expired', [
                 'reservation_id' => $item['reservation_id'],
@@ -118,7 +142,7 @@ class SlotCapacityService
     }
 
     /**
-     * Synchronize schedule.status (AKTIF vs PENUH) from active bookings + holds.
+     * Synchronize schedule.status (AKTIF vs PENUH) from session capacity and active bookings (no daily cap).
      */
     public function syncScheduleStatus(Schedule $schedule): Schedule
     {
@@ -134,7 +158,7 @@ class SlotCapacityService
     }
 
     /**
-     * Calculate exact capacity metrics for a schedule.
+     * Calculate exact capacity metrics for a session (default 7 participants, no fixed daily limit).
      */
     public function getScheduleMetrics(Schedule $schedule): array
     {
@@ -151,30 +175,40 @@ class SlotCapacityService
             ->sum('participant_count');
 
         $confirmed = max(0, $booked - $held);
-        $capacity = min(7, max(1, (int) ($schedule->capacity ?: 7)));
-        $available = max(0, $capacity - $booked);
+        $capacity = max(1, (int) ($schedule->capacity ?? 7));
+        $remaining = max(0, $capacity - $booked);
+        $dailyBooked = $this->getDailyBookedParticipants($schedule->date);
         $percentage = $capacity > 0 ? min(100, (int) round(($booked / $capacity) * 100)) : 0;
 
-        $availability = ($schedule->status === 'PENUH' || $available <= 0)
-            ? 'PENUH'
-            : ($available <= 2 || $percentage >= 70 ? 'HAMPIR_PENUH' : 'TERSEDIA');
+        $almostFullThreshold = max(1, (int) floor($capacity * 0.25));
+        $availability = $schedule->status === 'TIDAK_AKTIF'
+            ? 'TIDAK_AKTIF'
+            : (($schedule->status === 'PENUH' || $remaining <= 0)
+                ? 'PENUH'
+                : (($remaining <= $almostFullThreshold || $percentage >= 75) ? 'HAMPIR_PENUH' : 'TERSEDIA'));
 
         return [
             'id' => $schedule->id,
             'schedule_id' => $schedule->id,
+            'template_id' => $schedule->template_id,
             'date' => $schedule->date,
             'time' => substr($schedule->time, 0, 5),
             'capacity' => $capacity,
+            'daily_capacity' => null,
+            'daily_booked' => $dailyBooked,
+            'daily_remaining' => null,
+            'ideal_group_size' => $this->getIdealGroupSize(),
             'currentParticipants' => $booked,
             'booked' => $booked,
             'confirmed' => $confirmed,
             'held' => $held,
-            'remaining' => $available,
-            'available' => $available,
+            'session_remaining' => $remaining,
+            'remaining' => $remaining,
+            'available' => $remaining,
             'percentage' => $percentage,
             'status' => $schedule->status,
             'availability' => $availability,
-            'is_full' => $available <= 0,
+            'is_full' => $schedule->status === 'PENUH' || $remaining <= 0,
         ];
     }
 }

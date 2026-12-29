@@ -315,40 +315,35 @@ export default function AdminPaymentsPage() {
   const rowStartNumber = ((meta.current_page || 1) - 1) * 10;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-[#18251c]">Manajemen Pembayaran</h2>
-          <p className="text-sm text-[#5d6a61] mt-0.5">
-            Verifikasi bukti pembayaran QRIS &amp; Transfer BCA serta kelola pembayaran COD secara realtime
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-[#18251c]">Manajemen Pembayaran</h2>
         <button
           type="button"
           onClick={() => loadPayments(meta.current_page)}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#dce4dd] bg-white px-4 py-2.5 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] cursor-pointer self-start sm:self-auto"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#dce4dd] bg-white px-3.5 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] cursor-pointer whitespace-nowrap shrink-0"
         >
-          <RefreshCw className="w-4 h-4 text-[#247844]" />
+          <RefreshCw className="w-3.5 h-3.5 text-[#247844] shrink-0" />
           <span>Muat Ulang</span>
         </button>
       </div>
 
       {/* 4 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.title}
-              className="rounded-2xl border border-[#dce4dd] bg-white p-5 shadow-xs flex items-center justify-between gap-3"
+              className="rounded-xl border border-[#dce4dd] bg-white px-4 py-3 flex items-center justify-between gap-3"
             >
-              <div>
-                <span className="text-xs font-semibold text-[#5d6a61] block">{card.title}</span>
-                <div className="text-2xl font-extrabold text-[#132a1c] mt-1 tabular-nums">{card.value}</div>
+              <div className="min-w-0">
+                <span className="text-xs font-medium text-[#5d6a61] block truncate">{card.title}</span>
+                <div className="text-lg font-extrabold text-[#132a1c] mt-0.5 tabular-nums">{card.value}</div>
               </div>
-              <div className={`p-3 rounded-xl shrink-0 ${card.cls}`}>
-                <Icon className="w-5 h-5" />
+              <div className={`p-2 rounded-lg shrink-0 ${card.cls}`}>
+                <Icon className="w-4 h-4" />
               </div>
             </div>
           );
@@ -356,19 +351,19 @@ export default function AdminPaymentsPage() {
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="rounded-2xl border border-[#dce4dd] bg-white p-4 shadow-xs flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-[220px]">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5d6a61]" />
+      <div className="rounded-xl border border-[#dce4dd] bg-white p-3 flex flex-wrap gap-2 items-center justify-between">
+        <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5d6a61]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari kode reservasi atau nama pelanggan..."
-            className="w-full pl-10 pr-24 py-2.5 text-sm rounded-xl border border-[#dce4dd] text-[#18251c] focus:outline-none focus:ring-2 focus:ring-[#247844]"
+            placeholder="Cari kode reservasi atau nama..."
+            className="w-full h-9 pl-9 pr-16 text-xs rounded-lg border border-[#dce4dd] text-[#18251c] focus:outline-none focus:ring-2 focus:ring-[#247844]"
           />
           <button
             type="submit"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-[#247844] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1e663a] cursor-pointer"
+            className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md bg-[#247844] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1e663a] cursor-pointer whitespace-nowrap"
           >
             Cari
           </button>

@@ -21,7 +21,7 @@ import AdminReservationsPage from './pages/admin/AdminReservationsPage';
 import AdminSchedulesPage from './pages/admin/AdminSchedulesPage';
 import AdminGroupingPage from './pages/admin/AdminGroupingPage';
 import AdminGuidesPage from './pages/admin/AdminGuidesPage';
-import AdminGuideHonorPage from './pages/admin/AdminGuideHonorPage';
+import AdminExpensesPage from './pages/admin/AdminExpensesPage';
 import AdminConfirmationPage from './pages/admin/AdminConfirmationPage';
 import AdminPaymentsPage from './pages/admin/AdminPaymentsPage';
 import AdminReportsPage from './pages/admin/AdminReportsPage';
@@ -119,10 +119,18 @@ export default function App() {
             }
           />
           <Route
+            path="/admin/pengeluaran"
+            element={
+              <ProtectedRoute>
+                <AdminLayout><AdminExpensesPage /></AdminLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/admin/honor-pemandu"
             element={
               <ProtectedRoute>
-                <AdminLayout><AdminGuideHonorPage /></AdminLayout>
+                <AdminLayout><AdminExpensesPage initialTab="payroll" /></AdminLayout>
               </ProtectedRoute>
             }
           />

@@ -75,17 +75,14 @@ export default function AdminGuidesPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-[#18251c]">Data Pemandu (River Guide)</h2>
-          <p className="text-sm text-[#5d6a61] mt-0.5">Kelola daftar pemandu lokal rescue</p>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-[#18251c]">Data Pemandu</h2>
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#247844] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#247844] px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-[#1e663a] cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4 shrink-0" />
           <span>Tambah Pemandu</span>
         </button>
       </div>

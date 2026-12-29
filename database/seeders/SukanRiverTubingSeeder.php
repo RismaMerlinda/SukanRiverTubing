@@ -62,29 +62,5 @@ class SukanRiverTubingSeeder extends Seeder
                 Guide::create(array_merge($g, ['id' => (string) Str::uuid()]));
             }
         }
-
-        // Schedules (up to 45 days ahead covering current and next month)
-        $weekendTimes = ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00'];
-        $weekdayTimes = ['09:00', '11:00', '13:00'];
-        $startDate = now();
-
-        for ($i = 0; $i < 45; $i++) {
-            $currDate = $startDate->copy()->addDays($i);
-            $dateStr = $currDate->format('Y-m-d');
-            $isWeekend = in_array($currDate->dayOfWeek, [0, 6]); // 0=Sunday, 6=Saturday
-            $times = $isWeekend ? $weekendTimes : $weekdayTimes;
-            $capacity = 7; // Max capacity per session is 7 people
-
-            foreach ($times as $time) {
-                Schedule::firstOrCreate(
-                    ['date' => $dateStr, 'time' => $time],
-                    [
-                        'id' => (string) Str::uuid(),
-                        'capacity' => $capacity,
-                        'status' => 'AKTIF',
-                    ]
-                );
-            }
-        }
     }
 }

@@ -74,9 +74,7 @@ export default function DateSearchBar({
           {activeSchedulesCount > 0 && (
             <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 border border-emerald-200/60">
               <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-              <span>
-                {activeSchedulesCount} Sesi · {totalAvailableSlots} Slot Tersedia
-              </span>
+              <span>{activeSchedulesCount} Sesi Keberangkatan Tersedia</span>
             </div>
           )}
         </div>

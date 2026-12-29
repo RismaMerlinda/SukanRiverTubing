@@ -155,12 +155,12 @@ class TwoWayIntegrationTest extends TestCase
             'payment_method' => 'ONSITE',
         ])->assertStatus(201);
 
-        // Tidak boleh turunkan kapasitas di bawah terisi (3)
+        // Tidak boleh turunkan kuota di bawah terisi (3)
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson("/api/admin/schedules/{$schedule->id}", ['capacity' => 2])
             ->assertStatus(422);
 
-        // Admin turunkan kapasitas ke 5 -> User melihat remaining 2
+        // Admin ubah kuota ke 5 -> remaining 2
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson("/api/admin/schedules/{$schedule->id}", ['capacity' => 5])
             ->assertStatus(200);

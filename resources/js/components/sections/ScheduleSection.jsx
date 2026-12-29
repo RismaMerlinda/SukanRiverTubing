@@ -80,12 +80,10 @@ export default function ScheduleSection({ onOpenBooking }) {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {schedules.map((s) => {
+              const capacity = s.capacity ?? 7;
               const booked = s.currentParticipants ?? s.booked ?? 0;
-              const capacity = s.capacity || 7;
               const remaining = s.remaining ?? s.available ?? Math.max(0, capacity - booked);
-              const percent = capacity > 0 ? Math.min(100, Math.round((booked / capacity) * 100)) : 0;
               const isFull = s.is_full || remaining <= 0;
-              const isAlmostFull = !isFull && (remaining <= 2 || percent >= 70);
 
               return (
                 <div
@@ -104,36 +102,18 @@ export default function ScheduleSection({ onOpenBooking }) {
                     {formatDateID(s.date)}
                   </p>
 
-                  {/* Capacity Bar */}
-                  <div className="mt-4">
-                    <div className="flex justify-between text-[11px] text-emerald-100/80 mb-1">
-                      <span>Terisi {booked}/{capacity}</span>
-                      <span>{percent}%</span>
-                    </div>
-                    <div className="w-full bg-white/20 h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          isFull ? 'bg-red-400' : isAlmostFull ? 'bg-amber-400' : 'bg-emerald-400'
-                        }`}
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className="text-xs font-medium text-emerald-100/70">
-                      {isFull ? 'Slot habis' : `${remaining} slot tersisa`}
+                  <div className="mt-4 flex items-center justify-between">
+                    <span className="text-xs font-medium text-emerald-100/80">
+                      {isFull ? 'Kuota penuh' : `Sisa ${remaining} dari ${capacity} kuota`}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                         isFull
                           ? 'bg-red-500/20 text-red-200 border border-red-400/30'
-                          : isAlmostFull
-                          ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
                           : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
                       }`}
                     >
-                      {isFull ? 'Penuh' : isAlmostFull ? 'Hampir Penuh' : 'Tersedia'}
+                      {isFull ? 'Penuh' : 'Tersedia'}
                     </span>
                   </div>
                 </div>

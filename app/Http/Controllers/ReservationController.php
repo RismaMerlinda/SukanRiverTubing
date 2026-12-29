@@ -28,7 +28,7 @@ class ReservationController extends Controller
             'phone' => 'required|string|max:20',
             'whatsapp_opt_in' => 'nullable|boolean',
             'email' => 'nullable|email|max:255',
-            'participant_count' => 'required|integer|min:1|max:7',
+            'participant_count' => 'required|integer|min:1|max:500',
             'grouping_option' => 'nullable|string|in:COMPLETE,WAIT_GROUP,DEPART_NOW',
             'payment_method' => 'nullable|string|in:FULL_PAYMENT,QRIS,BCA_TRANSFER,ONSITE,COD',
         ]);
@@ -48,6 +48,9 @@ class ReservationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
+                'errors' => [
+                    'participant_count' => [$e->getMessage()],
+                ],
             ], 422);
         }
     }
@@ -135,7 +138,7 @@ class ReservationController extends Controller
     {
         $validated = $request->validate([
             'reservation_status' => 'required|string|in:MENUNGGU_PEMBAYARAN,TERKONFIRMASI,SELESAI,BATAL',
-            'actual_participant_count' => 'nullable|integer|min:0|max:7',
+            'actual_participant_count' => 'nullable|integer|min:0|max:500',
         ]);
 
         $reservation = $this->reservationService->updateStatus(

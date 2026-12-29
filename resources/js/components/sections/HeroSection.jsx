@@ -80,7 +80,7 @@ export default function HeroSection({ onOpenBooking, settings, stats }) {
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-md">
             <LifeBuoy className="mx-auto mb-1.5 h-5 w-5 text-emerald-300" />
             <p className="text-lg font-extrabold leading-none">{idealGroupSize} Orang</p>
-            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Kapasitas per sesi</p>
+            <p className="mt-1 text-[11px] font-medium text-emerald-50/75">Kuota awal per sesi</p>
           </div>
 
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-md">

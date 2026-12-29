@@ -333,6 +333,8 @@ class GuidePayrollService
                 $payroll->notes = $notes;
                 $payroll->save();
 
+                app(ExpenseService::class)->syncFromGuidePayroll($payroll, $admin, "Koreksi nominal honor: {$reason}");
+
                 GuidePayrollHistory::create([
                     'id' => (string) Str::uuid(),
                     'guide_payroll_id' => $payroll->id,
@@ -427,6 +429,8 @@ class GuidePayrollService
                 'admin_id' => $admin?->id,
                 'admin_name' => $admin?->name ?? 'Admin',
             ]);
+
+            app(ExpenseService::class)->syncFromGuidePayroll($payroll, $admin);
 
             return $payroll->load(['guide', 'period', 'histories']);
         });

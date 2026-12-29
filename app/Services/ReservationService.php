@@ -51,14 +51,14 @@ class ReservationService
                 throw new InvalidArgumentException('Sesi keberangkatan ini sedang ditutup / tidak aktif.');
             }
 
-            $maxCapacity = min(7, max(1, (int) ($schedule->capacity ?: 7)));
+            $maxCapacity = max(1, (int) ($schedule->capacity ?? 7));
             $requestedCount = (int) $data['participant_count'];
 
-            if ($requestedCount < 1 || $requestedCount > 7) {
-                throw new InvalidArgumentException('Jumlah peserta per sesi maksimal 7 orang.');
+            if ($requestedCount < 1 || $requestedCount > $maxCapacity) {
+                throw new InvalidArgumentException("Jumlah peserta per reservasi minimal 1 dan tidak melebihi kuota sesi ({$maxCapacity} orang).");
             }
 
-            // Lock and calculate active booked + held participants
+            // Lock and calculate active booked + held participants for this session
             $bookedCount = (int) Reservation::where('schedule_id', $schedule->id)
                 ->whereNotIn('reservation_status', SlotCapacityService::INACTIVE_RESERVATION_STATUSES)
                 ->where('late_payment_conflict', false)
@@ -68,9 +68,9 @@ class ReservationService
             if (($bookedCount + $requestedCount) > $maxCapacity) {
                 $remaining = max(0, $maxCapacity - $bookedCount);
                 if ($remaining <= 0) {
-                    throw new InvalidArgumentException('Sesi keberangkatan ini sudah penuh (kapasitas 7 orang).');
+                    throw new InvalidArgumentException("Sesi keberangkatan ini sudah penuh (kuota {$maxCapacity} orang).");
                 }
-                throw new InvalidArgumentException("Sisa slot sesi ini hanya tersedia {$remaining} orang. Anda tidak dapat memesan {$requestedCount} orang.");
+                throw new InvalidArgumentException("Sisa kuota sesi ini hanya tersedia {$remaining} orang. Anda tidak dapat memesan {$requestedCount} orang.");
             }
 
             // Always recalculate price server-side from trusted settings (Rp 25.000/person)
@@ -99,8 +99,9 @@ class ReservationService
                 }
             } while ($exists);
 
+            $idealGroupSize = $this->slotCapacity->getIdealGroupSize();
             $groupingOption = $data['grouping_option'] ?? 'WAIT_GROUP';
-            $groupingStatus = $requestedCount >= 7 ? 'KELOMPOK_LENGKAP' : 'MENUNGGU_PENGELOMPOKAN';
+            $groupingStatus = $requestedCount >= $idealGroupSize ? 'KELOMPOK_LENGKAP' : 'MENUNGGU_PENGELOMPOKAN';
 
             $holdMinutes = (int) config('payment.hold_minutes', 60);
             $holdExpiresAt = $isOnsite ? null : now()->addMinutes($holdMinutes);
@@ -164,9 +165,7 @@ class ReservationService
                 'expires_at' => $holdExpiresAt,
             ]);
 
-            if (($bookedCount + $requestedCount) >= $maxCapacity) {
-                $schedule->update(['status' => 'PENUH']);
-            }
+            $this->slotCapacity->syncScheduleStatus($schedule);
 
             return [
                 'reservation' => $reservation,

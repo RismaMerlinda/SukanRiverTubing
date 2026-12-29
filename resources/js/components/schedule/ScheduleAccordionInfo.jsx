@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 
-export default function ScheduleAccordionInfo({ capacity = 7 }) {
+export default function ScheduleAccordionInfo({ idealGroupSize = 7 }) {
   const [openIndex, setOpenIndex] = useState(null);
 
   const toggle = (index) => {
@@ -12,11 +12,11 @@ export default function ScheduleAccordionInfo({ capacity = 7 }) {
     {
       title: 'Ketentuan Reservasi',
       content:
-        'Pemesanan dapat dilakukan mulai dari 1 orang. Rombongan di bawah 7 orang dapat digabungkan dengan peserta lain untuk keberangkatan optimal.',
+        `Pemesanan dapat dilakukan mulai dari 1 orang. Rombongan di bawah ${idealGroupSize} orang dapat digabungkan dengan peserta lain dalam satu kloter keberangkatan.`,
     },
     {
-      title: 'Informasi Kapasitas',
-      content: `Setiap sesi dibatasi maksimal ${capacity} peserta demi keselamatan pengarungan. Sisa slot diperbarui secara otomatis dan real-time.`,
+      title: 'Pengelompokan Kloter Peserta',
+      content: `Pengelompokan ideal dilakukan sebanyak ${idealGroupSize} orang per kloter dengan pendampingan pemandu lokal profesional.`,
     },
     {
       title: 'Aturan Keberangkatan',

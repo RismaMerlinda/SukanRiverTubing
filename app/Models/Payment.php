@@ -22,6 +22,8 @@ class Payment extends Model
         'payment_type',
         'total_amount',
         'amount_paid',
+        'refund_amount',
+        'refunded_at',
         'remaining_amount',
         'payment_status',
         'fraud_status',
@@ -48,6 +50,8 @@ class Payment extends Model
             'verified_at' => 'datetime',
             'total_amount' => 'integer',
             'amount_paid' => 'integer',
+            'refund_amount' => 'integer',
+            'refunded_at' => 'datetime',
             'remaining_amount' => 'integer',
         ];
     }

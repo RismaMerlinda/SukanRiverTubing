@@ -360,18 +360,18 @@ export default function CheckoutPaymentPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1.5 text-xs font-semibold text-[#d7efe0]">
-              <Lock className="w-3.5 h-3.5 text-[#58d68d]" />
-              <span>Verifikasi Manual Aman</span>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1.5 text-xs font-semibold text-[#d7efe0] whitespace-nowrap">
+              <Lock className="w-3.5 h-3.5 text-[#58d68d] shrink-0" />
+              <span>Verifikasi Manual</span>
             </span>
 
             <Link
               to={`/cek-reservasi?code=${encodeURIComponent(reservation.reservation_code)}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kembali ke Detail Reservasi</span>
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span>Kembali</span>
             </Link>
           </div>
         </div>

@@ -30,7 +30,7 @@ export default function AdminLayout({ children }) {
     { name: 'Jadwal & Slot', path: '/admin/jadwal', icon: Calendar },
     { name: 'Pengelompokan', path: '/admin/pengelompokan', icon: Users2 },
     { name: 'Data Pemandu', path: '/admin/pemandu', icon: Compass },
-    { name: 'Honor Pemandu', path: '/admin/honor-pemandu', icon: Coins },
+    { name: 'Pengeluaran', path: '/admin/pengeluaran', icon: Coins },
     { name: 'Konfirmasi Perubahan', path: '/admin/konfirmasi', icon: CheckSquare },
     { name: 'Manajemen Pembayaran', path: '/admin/pembayaran', icon: CreditCard },
     { name: 'Laporan Rekap', path: '/admin/laporan', icon: BarChart3 },
@@ -137,7 +137,7 @@ export default function AdminLayout({ children }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Top Header */}
-        <header className="h-16 border-b border-[#dce4dd] bg-white flex items-center justify-between px-4 sm:px-6 shrink-0">
+        <header className="h-14 border-b border-[#dce4dd] bg-white flex items-center justify-between px-4 sm:px-6 shrink-0">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -145,24 +145,24 @@ export default function AdminLayout({ children }) {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg font-bold text-[#18251c]">
-              Panel Manajemen Operasional
+            <h1 className="text-base font-bold text-[#18251c]">
+              Panel Operasional
             </h1>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               onClick={handleLogout}
-              className="text-sm font-medium text-[#5d6a61] hover:text-[#e40014] flex items-center gap-1.5 py-1.5 px-3 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+              className="text-xs font-semibold text-[#5d6a61] hover:text-[#e40014] flex items-center gap-1.5 py-1.5 px-3 rounded-lg hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>Keluar</span>
             </button>
           </div>
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 overflow-y-auto p-5 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
           <div className="mx-auto max-w-[1400px]">
             {children}
           </div>

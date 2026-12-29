@@ -53,7 +53,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
   });
 
   const pricePerPerson = Number(settings?.pricePerPerson ?? 25000);
-  const maxCapacity = Number(settings?.idealGroupSize ?? 7);
+  const idealGroupSize = Number(settings?.idealGroupSize ?? 7);
   const bankName = settings?.bankName || 'BCA';
   const bankAccount = settings?.bankAccount || '0123456789';
   const bankHolder = settings?.bankHolder || 'Sukan River Tubing';
@@ -77,7 +77,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
       setLoadingSchedules(true);
       const res = await PublicService.getSchedules();
       if (res.data?.success) {
-        const activeList = res.data.data.filter(s => !s.is_full);
+        const activeList = (res.data.data || []).filter((s) => !s.is_full && s.status !== 'TIDAK_AKTIF');
         setSchedules(activeList);
         setFormData(prev => {
           if (targetScheduleId && activeList.some(s => s.id === targetScheduleId)) {
@@ -134,9 +134,12 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
   }, [isOpen, preselectedScheduleId, loadSchedules, stopAutoPolling]);
 
   const selectedSchedule = schedules.find(s => s.id === formData.schedule_id);
+  const sessionCapacity = selectedSchedule
+    ? Number(selectedSchedule.capacity ?? 7)
+    : 7;
   const maxAvailableForSelected = selectedSchedule
-    ? Math.max(0, Math.min(maxCapacity, selectedSchedule.remaining ?? selectedSchedule.available ?? maxCapacity))
-    : maxCapacity;
+    ? Math.max(0, Number(selectedSchedule.remaining ?? selectedSchedule.available ?? sessionCapacity))
+    : 7;
 
   const isTerminalReservationState = (resData) => {
     if (!resData) return false;
@@ -224,12 +227,12 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
       return;
     }
     if (maxAvailableForSelected <= 0) {
-      setErrorMsg('Jadwal keberangkatan yang dipilih sudah penuh (maksimal 7 orang).');
+      setErrorMsg('Jadwal keberangkatan yang dipilih sudah penuh.');
       setViewMode('FORM');
       return;
     }
     if (formData.participant_count > maxAvailableForSelected) {
-      setErrorMsg(`Sisa slot jadwal ini hanya ${maxAvailableForSelected} orang.`);
+      setErrorMsg(`Sisa kuota jadwal ini hanya ${maxAvailableForSelected} orang.`);
       setViewMode('FORM');
       return;
     }
@@ -729,7 +732,7 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                     <option value="">-- Pilih Jadwal & Jam --</option>
                     {schedules.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {formatDateID(s.date)} — Pukul {s.time} WIB (Sisa kuota: {s.available} org)
+                        {formatDateID(s.date)} — Pukul {s.time} WIB (Sisa kuota: {s.available ?? s.remaining ?? s.capacity ?? 7} org)
                       </option>
                     ))}
                   </select>
@@ -789,14 +792,16 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
               {/* Jumlah Peserta & Opsi Kloter */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#18251c] mb-1">Jumlah Peserta (1 - {maxAvailableForSelected} Orang) *</label>
+                  <label className="block text-xs font-semibold text-[#18251c] mb-1">
+                    {selectedSchedule ? `Jumlah Peserta (1 - ${maxAvailableForSelected} Orang) *` : 'Jumlah Peserta *'}
+                  </label>
                   <div className="relative">
                     <Users className="absolute left-3 top-2.5 w-4 h-4 text-[#5d6a61]" />
                     <input
                       type="number"
                       name="participant_count"
                       min="1"
-                      max={maxAvailableForSelected}
+                      max={maxAvailableForSelected > 0 ? maxAvailableForSelected : undefined}
                       value={formData.participant_count}
                       onChange={handleChange}
                       required
@@ -804,7 +809,9 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                     />
                   </div>
                   <span className="text-[11px] text-[#5d6a61]">
-                    Rp {pricePerPerson.toLocaleString('id-ID')} / orang · Maksimal {maxCapacity} orang per sesi
+                    Rp {pricePerPerson.toLocaleString('id-ID')} / orang
+                    {selectedSchedule ? ` · Kuota sesi ${sessionCapacity} org` : ''}
+                    {` · Ideal kloter ${idealGroupSize} org`}
                   </span>
                 </div>
 
@@ -816,8 +823,8 @@ export default function ReservationModal({ isOpen, onClose, preselectedScheduleI
                     onChange={handleChange}
                     className="w-full text-sm rounded-xl border border-[#dce4dd] px-3.5 py-2 text-[#18251c] focus:outline-none focus:ring-2 focus:ring-[#247844]"
                   >
-                    <option value="WAIT_GROUP">Bisa digabung grup lain (~{maxCapacity} org)</option>
-                    <option value="COMPLETE">Kelompok Mandiri / Lengkap ({maxCapacity} org)</option>
+                    <option value="WAIT_GROUP">Bisa digabung grup lain (~{idealGroupSize} org/kloter)</option>
+                    <option value="COMPLETE">Kelompok Mandiri / Lengkap ({idealGroupSize} org)</option>
                     <option value="DEPART_NOW">Langsung Berangkat</option>
                   </select>
                 </div>

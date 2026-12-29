@@ -181,29 +181,25 @@ export default function CheckReservationPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 space-y-8">
-      <div className="text-center max-w-xl mx-auto space-y-2">
-        <span className="text-xs font-bold tracking-wider uppercase text-[#247844]">Cek Tiket &amp; Status</span>
-        <h1 className="text-3xl font-extrabold text-[#18251c]">Lacak Reservasi Anda</h1>
-        <p className="text-sm text-[#5d6a61]">
-          Cari berdasarkan Kode Reservasi (contoh: SRT-261208-001) atau nomor WhatsApp yang Anda gunakan saat pemesanan.
-        </p>
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+      <div className="text-center max-w-xl mx-auto">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#18251c]">Cek Reservasi</h1>
       </div>
 
       <form onSubmit={handleSearch} className="max-w-xl mx-auto">
         <div className="relative flex items-center">
-          <Search className="absolute left-4 w-5 h-5 text-[#5d6a61]" />
+          <Search className="absolute left-4 w-4 h-4 text-[#5d6a61]" />
           <input
             type="text"
-            placeholder="Masukkan Kode Reservasi atau No. WhatsApp..."
+            placeholder="Kode reservasi (misal SRT-261208-001) atau No. WhatsApp..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full rounded-2xl border-2 border-[#dce4dd] bg-white pl-12 pr-32 py-3.5 text-sm text-[#18251c] shadow-xs focus:outline-none focus:border-[#247844] transition-all"
+            className="w-full rounded-2xl border border-[#dce4dd] bg-white pl-11 pr-28 py-3 text-sm text-[#18251c] shadow-xs focus:outline-none focus:border-[#247844] transition-all"
           />
           <button
             type="submit"
             disabled={loading}
-            className="absolute right-2 rounded-xl bg-[#247844] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#1e663a] transition-all disabled:opacity-50 cursor-pointer"
+            className="absolute right-1.5 rounded-xl bg-[#247844] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#1e663a] transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             {loading ? 'Mencari...' : 'Cari Data'}
           </button>

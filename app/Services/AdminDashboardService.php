@@ -112,6 +112,7 @@ class AdminDashboardService
             'late_conflict_count' => $lateConflictCount,
             'today_reservations' => $todayReservations,
             'today_participants' => (int) $todayParticipants,
+            'today_daily_booked' => $this->slotCapacity->getDailyBookedParticipants($today),
             'active_groups' => $activeGroups,
             'available_guides' => $availableGuides,
             'total_guides' => $totalGuides,

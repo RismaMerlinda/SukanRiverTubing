@@ -14,18 +14,18 @@ class CapacityAndPaymentTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function createEmptySchedule(string $time = '08:00', ?string $date = null): Schedule
+    protected function createEmptySchedule(string $time = '08:00', ?string $date = null, string $status = 'AKTIF'): Schedule
     {
         return Schedule::create([
             'id' => (string) Str::uuid(),
             'date' => $date ?: now()->toDateString(),
             'time' => $time,
             'capacity' => 7,
-            'status' => 'AKTIF',
+            'status' => $status,
         ]);
     }
 
-    // 1. Reservasi 1 orang pada sesi kosong berhasil.
+    // 1. Reservasi 1 orang pada sesi dengan kuota awal 7 berhasil (sisa 6).
     public function test_reservation_1_person_on_empty_session_succeeds(): void
     {
         $schedule = $this->createEmptySchedule('08:00');
@@ -41,149 +41,87 @@ class CapacityAndPaymentTest extends TestCase
         $response->assertStatus(201);
         $this->assertEquals(1, $response->json('data.participant_count'));
 
-        // Sisa kuota harus 6
         $schedResponse = $this->getJson("/api/schedules/{$schedule->id}");
+        $this->assertEquals(7, $schedResponse->json('data.capacity'));
         $this->assertEquals(1, $schedResponse->json('data.currentParticipants'));
         $this->assertEquals(6, $schedResponse->json('data.remaining'));
         $this->assertEquals('TERSEDIA', $schedResponse->json('data.availability'));
     }
 
-    // 2. Reservasi 7 orang pada sesi kosong berhasil.
-    public function test_reservation_7_people_on_empty_session_succeeds(): void
+    // 2. Reservasi 7 orang memenuhi kuota awal 7 dan menandai sesi PENUH.
+    public function test_reservation_7_people_fills_default_quota_7(): void
     {
         $schedule = $this->createEmptySchedule('09:00');
 
         $response = $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'Rombongan Lengkap',
+            'name' => 'Rombongan Tujuh',
             'phone' => '081234567892',
             'participant_count' => 7,
             'payment_method' => 'FULL_PAYMENT',
         ]);
+        $response->assertStatus(201)
+            ->assertJsonPath('data.grouping_status', 'KELOMPOK_LENGKAP');
 
-        $response->assertStatus(201);
-        $this->assertEquals(7, $response->json('data.participant_count'));
-
-        // Status sesi harus PENUH dan sisa slot 0
         $schedResponse = $this->getJson("/api/schedules/{$schedule->id}");
         $this->assertEquals(7, $schedResponse->json('data.currentParticipants'));
         $this->assertEquals(0, $schedResponse->json('data.remaining'));
         $this->assertEquals('PENUH', $schedResponse->json('data.availability'));
     }
 
-    // 3. Reservasi 8 orang pada satu sesi ditolak.
-    public function test_reservation_8_people_on_single_session_rejected(): void
+    // 3. Reservasi melebihi kuota sesi (8 pada kuota 7) ditolak, serta 5+2 berhasil dan 5+3 ditolak.
+    public function test_session_quota_blocks_overbooking_and_tracks_remaining(): void
     {
         $schedule = $this->createEmptySchedule('10:00');
 
-        $response = $this->postJson('/api/reservations', [
+        $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
             'name' => 'Melebihi Kuota',
             'phone' => '081234567893',
             'participant_count' => 8,
             'payment_method' => 'FULL_PAYMENT',
-        ]);
+        ])->assertStatus(422);
 
-        $response->assertStatus(422);
-    }
-
-    // 4. Jika sudah terisi 5 orang, reservasi 2 orang berhasil.
-    public function test_when_5_booked_booking_2_more_succeeds(): void
-    {
-        $schedule = $this->createEmptySchedule('11:00');
-
-        // Pesan 5 orang pertama
         $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'Grup A',
+            'name' => 'Grup 5',
             'phone' => '081234567894',
             'participant_count' => 5,
             'payment_method' => 'FULL_PAYMENT',
         ])->assertStatus(201);
 
-        // Pesan 2 orang lagi
-        $response = $this->postJson('/api/reservations', [
-            'schedule_id' => $schedule->id,
-            'name' => 'Grup B',
-            'phone' => '081234567895',
-            'participant_count' => 2,
-            'payment_method' => 'ONSITE',
-        ]);
-
-        $response->assertStatus(201);
-
-        // Sekarang total terisi 7 orang (penuh)
-        $schedResponse = $this->getJson("/api/schedules/{$schedule->id}");
-        $this->assertEquals(7, $schedResponse->json('data.currentParticipants'));
-        $this->assertEquals(0, $schedResponse->json('data.remaining'));
-        $this->assertEquals('PENUH', $schedResponse->json('data.availability'));
-    }
-
-    // 5. Jika sudah terisi 5 orang, reservasi 3 orang ditolak.
-    public function test_when_5_booked_booking_3_more_rejected(): void
-    {
-        $schedule = $this->createEmptySchedule('13:00');
-
-        // Pesan 5 orang
         $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'Grup A',
-            'phone' => '081234567896',
-            'participant_count' => 5,
-            'payment_method' => 'FULL_PAYMENT',
-        ])->assertStatus(201);
-
-        // Coba pesan 3 orang (5 + 3 = 8 > 7)
-        $response = $this->postJson('/api/reservations', [
-            'schedule_id' => $schedule->id,
-            'name' => 'Grup C',
-            'phone' => '081234567897',
+            'name' => 'Grup 3 Over',
+            'phone' => '081234567895',
             'participant_count' => 3,
             'payment_method' => 'FULL_PAYMENT',
-        ]);
+        ])->assertStatus(422);
 
-        $response->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-            ]);
-    }
-
-    // 6. Jika sesi sudah terisi 7 orang, reservasi baru ditolak.
-    public function test_when_7_booked_new_reservation_rejected(): void
-    {
-        $schedule = $this->createEmptySchedule('14:00');
-
-        // Pesan 7 orang (penuh)
         $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'Grup Penuh',
-            'phone' => '081234567898',
-            'participant_count' => 7,
-            'payment_method' => 'FULL_PAYMENT',
+            'name' => 'Grup 2 Pas',
+            'phone' => '081234567896',
+            'participant_count' => 2,
+            'payment_method' => 'ONSITE',
         ])->assertStatus(201);
 
-        // Coba pesan 1 orang lagi
-        $response = $this->postJson('/api/reservations', [
+        $this->postJson('/api/reservations', [
             'schedule_id' => $schedule->id,
-            'name' => 'Peserta Tambahan',
-            'phone' => '081234567899',
+            'name' => 'Penuh 1 Orang',
+            'phone' => '081234567897',
             'participant_count' => 1,
-            'payment_method' => 'FULL_PAYMENT',
-        ]);
-
-        $response->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-            ]);
+            'payment_method' => 'ONSITE',
+        ])->assertStatus(422);
     }
 
-    // 7. Sesi lain tetap memiliki kapasitas sendiri sebanyak 7 orang.
-    public function test_different_sessions_maintain_independent_capacity_of_7(): void
+    // 4. Sesi berbeda menjaga kuota masing-masing dan sesi tertutup ditolak.
+    public function test_different_sessions_maintain_independent_quota_and_closed_rejected(): void
     {
         $schedule1 = $this->createEmptySchedule('08:00');
         $schedule2 = $this->createEmptySchedule('09:00');
+        $closed = $this->createEmptySchedule('10:00', null, 'TIDAK_AKTIF');
 
-        // Pesan 7 orang pada sesi 1 (08:00)
         $this->postJson('/api/reservations', [
             'schedule_id' => $schedule1->id,
             'name' => 'Grup Sesi 1',
@@ -192,21 +130,26 @@ class CapacityAndPaymentTest extends TestCase
             'payment_method' => 'FULL_PAYMENT',
         ])->assertStatus(201);
 
-        // Sesi 2 (09:00) harus tetap memiliki kuota penuh 7 orang
         $sched2Response = $this->getJson("/api/schedules/{$schedule2->id}");
         $this->assertEquals(0, $sched2Response->json('data.currentParticipants'));
         $this->assertEquals(7, $sched2Response->json('data.remaining'));
         $this->assertEquals('TERSEDIA', $sched2Response->json('data.availability'));
 
-        // Reservasi pada sesi 2 dapat dilakukan hingga 7 orang
-        $res2 = $this->postJson('/api/reservations', [
+        $this->postJson('/api/reservations', [
             'schedule_id' => $schedule2->id,
             'name' => 'Grup Sesi 2',
             'phone' => '081234567802',
             'participant_count' => 7,
             'payment_method' => 'ONSITE',
-        ]);
-        $res2->assertStatus(201);
+        ])->assertStatus(201);
+
+        $this->postJson('/api/reservations', [
+            'schedule_id' => $closed->id,
+            'name' => 'Coba Sesi Tutup',
+            'phone' => '081234567894',
+            'participant_count' => 2,
+            'payment_method' => 'FULL_PAYMENT',
+        ])->assertStatus(422);
     }
 
     // 8. Tidak ada lagi pilihan atau perhitungan DP 50% (DP ditolak).
@@ -270,8 +213,8 @@ class CapacityAndPaymentTest extends TestCase
             ]);
     }
 
-    // 10. Dashboard admin menampilkan kapasitas yang benar (7 orang per sesi).
-    public function test_admin_dashboard_displays_session_capacity_of_7(): void
+    // 10. Dashboard admin menampilkan jumlah peserta terdaftar tanpa batas kapasitas buatan.
+    public function test_admin_dashboard_displays_registered_participants_without_capacity(): void
     {
         $today = now()->toDateString();
         $schedule = $this->createEmptySchedule('08:00', $today);

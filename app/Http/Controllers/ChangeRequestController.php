@@ -41,7 +41,7 @@ class ChangeRequestController extends Controller
             'status' => 'required|string|in:PENDING,APPROVED,REJECTED',
             'admin_note' => 'nullable|string',
             'new_schedule_id' => 'nullable|uuid|exists:schedules,id',
-            'new_participant_count' => 'nullable|integer|min:1|max:7',
+            'new_participant_count' => 'nullable|integer|min:1|max:500',
         ]);
 
         try {
@@ -99,10 +99,10 @@ class ChangeRequestController extends Controller
                                 ->lockForUpdate()
                                 ->sum('participant_count');
 
-                            $maxCapacity = min(7, max(1, (int) ($targetSchedule->capacity ?: 7)));
+                            $maxCapacity = max(1, (int) ($targetSchedule->capacity ?? 7));
                             if (($targetBooked + $reservation->participant_count) > $maxCapacity) {
                                 $remaining = max(0, $maxCapacity - $targetBooked);
-                                throw new InvalidArgumentException("Kapasitas jadwal tujuan tidak mencukupi (tersisa {$remaining} slot).");
+                                throw new InvalidArgumentException("Kuota jadwal tujuan tidak mencukupi (tersisa {$remaining} slot).");
                             }
 
                             $reservation->schedule_id = $targetSchedule->id;
@@ -119,6 +119,9 @@ class ChangeRequestController extends Controller
                         }
                     } elseif ($changeRequest->type === 'CHANGE_PARTICIPANTS' && isset($validated['new_participant_count'])) {
                         $newCount = (int) $validated['new_participant_count'];
+                        if ($newCount < 1) {
+                            throw new InvalidArgumentException('Jumlah peserta minimal 1 orang.');
+                        }
                         $schedule = Schedule::where('id', $reservation->schedule_id)->lockForUpdate()->firstOrFail();
 
                         $otherBooked = (int) Reservation::where('schedule_id', $schedule->id)
@@ -128,10 +131,10 @@ class ChangeRequestController extends Controller
                             ->lockForUpdate()
                             ->sum('participant_count');
 
-                        $maxCapacity = min(7, max(1, (int) ($schedule->capacity ?: 7)));
+                        $maxCapacity = max(1, (int) ($schedule->capacity ?? 7));
                         if (($otherBooked + $newCount) > $maxCapacity) {
                             $remaining = max(0, $maxCapacity - $otherBooked);
-                            throw new InvalidArgumentException("Kapasitas sesi ini hanya dapat menampung maksimal {$remaining} peserta untuk reservasi ini.");
+                            throw new InvalidArgumentException("Kuota sesi ini hanya dapat menampung maksimal {$remaining} peserta untuk reservasi ini.");
                         }
 
                         $pricePerPerson = (int) Setting::get('pricePerPerson', 25000);

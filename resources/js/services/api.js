@@ -68,11 +68,22 @@ export const AdminService = {
   updateGroupingStatus: (id, groupingStatus) =>
     api.patch(`/admin/reservations/${id}/grouping`, { grouping_status: groupingStatus }),
 
-  // Schedules
+  // Schedules & Automatic Schedule Generator
   getSchedules: (params) => api.get('/admin/schedules', { params }),
+  getManagedSchedules: (params) => api.get('/admin/schedules/manage', { params }),
+  getScheduleConfig: () => api.get('/admin/schedules/config'),
+  saveScheduleConfig: (data) => api.post('/admin/schedules/config', data),
   createSchedule: (data) => api.post('/admin/schedules', data),
   updateSchedule: (id, data) => api.put(`/admin/schedules/${id}`, data),
   deleteSchedule: (id) => api.delete(`/admin/schedules/${id}`),
+  previewGenerateSchedules: (data) => api.post('/admin/schedules/preview', data),
+  generateSchedules: (data) => api.post('/admin/schedules/generate', data),
+  bulkUpdateSchedules: (ids, data) => api.patch('/admin/schedules/bulk-update', { ids, ...data }),
+  bulkDeleteSchedules: (ids) => api.post('/admin/schedules/bulk-delete', { ids }),
+  getScheduleTemplates: () => api.get('/admin/schedule-templates'),
+  saveScheduleTemplate: (data) => api.post('/admin/schedule-templates', data),
+  deleteScheduleTemplate: (id) => api.delete(`/admin/schedule-templates/${id}`),
+  extendScheduleTemplate: (id, data = {}) => api.post(`/admin/schedule-templates/${id}/extend`, data),
 
   // Groups
   getGroups: (scheduleId) => api.get('/admin/groups', { params: scheduleId ? { schedule_id: scheduleId } : undefined }),
@@ -108,6 +119,31 @@ export const AdminService = {
   updatePayrollAmount: (id, data) => api.patch(`/admin/payrolls/${id}/amount`, data),
   confirmPayrollPayment: (id, data) => api.post(`/admin/payrolls/${id}/pay`, data),
   getGuidePayrollHistory: (guideId) => api.get(`/admin/payrolls/guide/${guideId}/history`),
+
+  // Pengeluaran Operasional
+  getExpenseCategories: (params) => api.get('/admin/expense-categories', { params }),
+  createExpenseCategory: (data) => api.post('/admin/expense-categories', data),
+  updateExpenseCategory: (id, data) => api.put(`/admin/expense-categories/${id}`, data),
+  getExpenses: (params) => api.get('/admin/expenses', { params }),
+  getExpenseDetail: (id) => api.get(`/admin/expenses/${id}`),
+  createExpense: (payload) =>
+    payload instanceof FormData
+      ? api.post('/admin/expenses', payload, { headers: { 'Content-Type': 'multipart/form-data' } })
+      : api.post('/admin/expenses', payload),
+  updateExpense: (id, payload) =>
+    payload instanceof FormData
+      ? api.post(`/admin/expenses/${id}`, payload, { headers: { 'Content-Type': 'multipart/form-data' } })
+      : api.put(`/admin/expenses/${id}`, payload),
+  cancelExpense: (id, reason) => api.post(`/admin/expenses/${id}/cancel`, { reason }),
+  fetchExpenseProofUrl: async (id) => {
+    const res = await api.get(`/admin/expenses/${id}/proof`, { responseType: 'blob' });
+    return URL.createObjectURL(res.data);
+  },
+
+  // Laporan Rekapitulasi Keuangan & Ekspor Excel/PDF
+  getFinancialReport: (params) => api.get('/admin/reports/financial', { params }),
+  exportFinancialExcel: (params) => api.get('/admin/reports/export/excel', { params, responseType: 'blob' }),
+  exportFinancialPdf: (params) => api.get('/admin/reports/export/pdf', { params, responseType: 'blob' }),
 
   // Payments & Transactions
   getPayments: (params) => api.get('/admin/payments', { params }),

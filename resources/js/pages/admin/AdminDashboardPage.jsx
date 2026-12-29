@@ -256,9 +256,7 @@ export default function AdminDashboardPage() {
   }
 
   const todaySchedules = stats?.today_schedules || [];
-  const todayCapacityTotal = todaySchedules.reduce((sum, s) => sum + Number(s.capacity || 7), 0);
   const todayBookedTotal = todaySchedules.reduce((sum, s) => sum + Number(s.booked || 0), 0);
-  const todayRemainingTotal = Math.max(0, todayCapacityTotal - todayBookedTotal);
 
   const statCards = [
     {
@@ -284,11 +282,11 @@ export default function AdminDashboardPage() {
     },
     {
       title: 'Peserta Hari Ini',
-      value: todaySchedules.length > 0 ? `${todayBookedTotal} / ${todayCapacityTotal}` : `${stats?.today_participants ?? 0} Org`,
+      value: `${todayBookedTotal} Org`,
       sub:
         todaySchedules.length > 0
-          ? `${todayRemainingTotal} slot tersisa dari ${todaySchedules.length} sesi`
-          : 'Belum ada sesi hari ini',
+          ? `${todaySchedules.length} sesi keberangkatan hari ini`
+          : 'Belum ada sesi aktif hari ini',
       icon: Users,
       iconStyle: 'bg-sky-50 text-sky-700',
     },
@@ -297,24 +295,19 @@ export default function AdminDashboardPage() {
   const latestTransactions = (stats?.recent_transactions || []).slice(0, 5);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* A. Header Dashboard (Compact) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white rounded-2xl border border-[#dce4dd] px-5 py-4 shadow-xs">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-xl font-extrabold text-[#132a1c]">Dashboard Operasional</h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e5f2ea] px-2.5 py-0.5 text-[11px] font-semibold text-[#1e663a]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#247844] animate-pulse" />
-              {realtimeStatus === 'connected' ? 'Realtime' : 'Auto-Sync'}
-            </span>
-          </div>
-          <p className="text-xs text-[#5d6a61] mt-0.5">
-            Ringkasan cepat reservasi, pendapatan, kapasitas sesi, dan transaksi terbaru.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xl font-bold text-[#132a1c]">Dashboard</h2>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e5f2ea] px-2.5 py-0.5 text-[11px] font-semibold text-[#1e663a] whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#247844] animate-pulse" />
+            {realtimeStatus === 'connected' ? 'Realtime' : 'Auto-Sync'}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#f4f7f4] px-3 py-2 text-xs font-medium text-[#18251c]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#dce4dd] bg-white px-3 text-xs font-medium text-[#18251c] whitespace-nowrap">
             <Calendar className="w-3.5 h-3.5 text-[#247844]" />
             <span>{formattedToday}</span>
           </span>
@@ -323,7 +316,7 @@ export default function AdminDashboardPage() {
             type="button"
             onClick={() => loadDashboard({ manual: true })}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#247844] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1e663a] transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#247844] px-3.5 text-xs font-semibold text-white hover:bg-[#1e663a] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>{refreshing ? 'Memuat...' : 'Refresh Data'}</span>
@@ -397,7 +390,7 @@ export default function AdminDashboardPage() {
           <div className="flex items-center justify-between gap-2 pb-3">
             <div>
               <h3 className="text-sm font-bold text-[#18251c]">Jadwal Hari Ini</h3>
-              <p className="text-xs text-[#5d6a61] mt-0.5">Kapasitas aktual sesi keberangkatan</p>
+              <p className="text-xs text-[#5d6a61] mt-0.5">Peserta terdaftar per sesi keberangkatan</p>
             </div>
             <Link to="/admin/jadwal" className="text-xs font-semibold text-[#247844] hover:underline shrink-0">
               Kelola Jadwal
@@ -411,7 +404,7 @@ export default function AdminDashboardPage() {
                 to="/admin/jadwal"
                 className="inline-block text-xs font-semibold text-[#247844] hover:underline"
               >
-                + Tambah Slot Hari Ini
+                Atur Jadwal →
               </Link>
             </div>
           ) : (
@@ -420,31 +413,19 @@ export default function AdminDashboardPage() {
                 const capacity = sess.capacity || 7;
                 const booked = Number(sess.booked || 0);
                 const remaining = Number(sess.remaining ?? Math.max(0, capacity - booked));
-                const percent = Math.min(100, Math.round((booked / capacity) * 100));
                 const isInactive = sess.schedule_status === 'TIDAK_AKTIF';
                 const isFull = !isInactive && (sess.status === 'PENUH' || sess.availability === 'PENUH' || remaining === 0);
-
-                const statusText = isInactive ? 'Nonaktif' : isFull ? 'Penuh' : 'Tersedia';
-                const statusColor = isInactive
-                  ? 'text-slate-500'
-                  : isFull
-                  ? 'text-rose-600'
-                  : 'text-[#247844]';
-                const barColor = isFull ? 'bg-rose-500' : percent >= 70 ? 'bg-amber-500' : 'bg-[#247844]';
+                const statusText = isInactive ? 'Tutup' : isFull ? 'Penuh' : 'Aktif';
+                const statusColor = isInactive ? 'text-slate-500' : isFull ? 'text-rose-600' : 'text-[#247844]';
 
                 return (
-                  <div key={sess.id} className="py-3.5 first:pt-1 last:pb-1 space-y-2">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-bold text-[#18251c]">{sess.time} WIB</span>
-                      <div className="flex items-center gap-3">
-                        <span className="text-[#5d6a61]">
-                          <strong className="text-[#18251c]">{booked}</strong> / {capacity} peserta · Sisa {remaining}
-                        </span>
-                        <span className={`font-bold ${statusColor}`}>{statusText}</span>
-                      </div>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#ecf1ed] overflow-hidden">
-                      <div className={`h-full rounded-full ${barColor}`} style={{ width: `${percent}%` }} />
+                  <div key={sess.id} className="py-3 first:pt-1 last:pb-1 flex items-center justify-between text-xs gap-2">
+                    <span className="font-bold text-[#18251c]">{sess.time} WIB</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[#5d6a61]">
+                        Terdaftar <strong className="text-[#18251c]">{booked}</strong> · Kuota {capacity}
+                      </span>
+                      <span className={`font-bold ${statusColor}`}>{statusText}</span>
                     </div>
                   </div>
                 );

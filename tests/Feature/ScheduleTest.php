@@ -37,11 +37,10 @@ class ScheduleTest extends TestCase
                         'id',
                         'date',
                         'time',
-                        'capacity',
                         'currentParticipants',
-                        'remaining',
+                        'booked',
                         'availability',
-                        'is_full',
+                        'status',
                     ],
                 ],
             ]);
@@ -95,6 +94,7 @@ class ScheduleTest extends TestCase
                 'data' => [
                     'id' => $schedule->id,
                     'time' => '13:00',
+                    'booked' => 0,
                     'capacity' => 7,
                     'remaining' => 7,
                     'availability' => 'TERSEDIA',
@@ -102,7 +102,7 @@ class ScheduleTest extends TestCase
             ]);
     }
 
-    public function test_schedule_capacity_updates_dynamically_after_reservation(): void
+    public function test_schedule_quota_updates_dynamically_after_reservation(): void
     {
         $schedule = Schedule::create([
             'id' => (string) Str::uuid(),
@@ -161,7 +161,7 @@ class ScheduleTest extends TestCase
         $this->assertEquals('TERSEDIA', $data[$today]['status']);
     }
 
-    public function test_cannot_overbook_schedule_capacity(): void
+    public function test_cannot_overbook_schedule_quota(): void
     {
         $schedule = Schedule::create([
             'id' => (string) Str::uuid(),
@@ -171,7 +171,6 @@ class ScheduleTest extends TestCase
             'status' => 'AKTIF',
         ]);
 
-        // Try booking 8 participants
         $reservationData = [
             'schedule_id' => $schedule->id,
             'name' => 'Overbooked Group',

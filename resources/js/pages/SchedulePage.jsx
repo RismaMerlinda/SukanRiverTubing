@@ -6,7 +6,6 @@ import { useRealtime } from '../contexts/RealtimeContext';
 
 import ScheduleHeader from '../components/schedule/ScheduleHeader';
 import MonthlyCalendar from '../components/schedule/MonthlyCalendar';
-import ScheduleFilterTabs from '../components/schedule/ScheduleFilterTabs';
 import ScheduleCard from '../components/schedule/ScheduleCard';
 import ScheduleAccordionInfo from '../components/schedule/ScheduleAccordionInfo';
 import ScheduleSkeleton from '../components/schedule/ScheduleSkeleton';
@@ -27,8 +26,6 @@ export default function SchedulePage({ onOpenBooking }) {
   const [viewedMonth, setViewedMonth] = useState(() => {
     return selectedDate ? selectedDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
   });
-
-  const [activeFilter, setActiveFilter] = useState('ALL');
 
   const loadSchedules = useCallback(async (silent = false) => {
     try {
@@ -106,15 +103,7 @@ export default function SchedulePage({ onOpenBooking }) {
     return schedules.filter((s) => s.date === selectedDate);
   }, [schedules, selectedDate]);
 
-  const filteredSchedules = useMemo(() => {
-    if (activeFilter === 'ALL') return dateSchedules;
-    return dateSchedules.filter((s) => {
-      const avail = s.availability || (s.remaining <= 0 ? 'PENUH' : s.remaining <= 2 ? 'HAMPIR_PENUH' : 'TERSEDIA');
-      return avail === activeFilter;
-    });
-  }, [dateSchedules, activeFilter]);
-
-  const currentCapacity = dateSchedules[0]?.capacity ?? 7;
+  const idealGroupSize = dateSchedules[0]?.ideal_group_size ?? 7;
 
   const handleSelectSchedule = (schedule) => {
     if (onOpenBooking) {
@@ -158,16 +147,15 @@ export default function SchedulePage({ onOpenBooking }) {
             onMonthChange={setViewedMonth}
           />
 
-          <ScheduleAccordionInfo capacity={currentCapacity} />
+          <ScheduleAccordionInfo idealGroupSize={idealGroupSize} />
         </div>
 
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {dateSchedules.length > 0 && (
-              <ScheduleFilterTabs
-                activeFilter={activeFilter}
-                onChangeFilter={setActiveFilter}
-              />
+              <span className="text-xs font-bold text-[#18251c]">
+                {dateSchedules.length} Sesi Keberangkatan Tersedia
+              </span>
             )}
             <span
               className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5d6a61] ml-auto"
@@ -194,15 +182,15 @@ export default function SchedulePage({ onOpenBooking }) {
 
           {loadingSchedules ? (
             <ScheduleSkeleton />
-          ) : filteredSchedules.length === 0 ? (
+          ) : dateSchedules.length === 0 ? (
             <ScheduleEmptyState
-              filterType={activeFilter}
-              onResetFilter={() => setActiveFilter('ALL')}
+              filterType="ALL"
+              onResetFilter={() => {}}
               onPickToday={() => handleSelectDate(todayStr)}
             />
           ) : (
             <div className="grid gap-3.5 sm:grid-cols-2">
-              {filteredSchedules.map((schedule) => (
+              {dateSchedules.map((schedule) => (
                 <ScheduleCard
                   key={schedule.id}
                   schedule={schedule}

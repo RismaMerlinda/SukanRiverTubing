@@ -82,12 +82,9 @@ export default function AdminConfirmationPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-extrabold text-[#18251c]">Konfirmasi Permohonan Perubahan</h2>
-        <p className="text-sm text-[#5d6a61] mt-0.5">
-          Tinjau permintaan perubahan jadwal (reschedule), pengurangan/penambahan peserta, atau pembatalan
-        </p>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-[#18251c]">Konfirmasi Perubahan</h2>
       </div>
 
       <div className="rounded-2xl border border-[#dce4dd] bg-white shadow-xs overflow-hidden">

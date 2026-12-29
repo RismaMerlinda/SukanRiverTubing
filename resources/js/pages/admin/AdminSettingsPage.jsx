@@ -61,10 +61,9 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div>
-        <h2 className="text-2xl font-extrabold text-[#18251c]">Pengaturan Sistem</h2>
-        <p className="text-sm text-[#5d6a61] mt-0.5">Konfigurasi tarif tiket, ukuran kelompok ideal, informasi rekening, dan kontak CS</p>
+    <div className="max-w-3xl mx-auto space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-bold text-[#18251c]">Pengaturan Sistem</h2>
       </div>
 
       {successMsg && (

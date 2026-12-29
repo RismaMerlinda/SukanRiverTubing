@@ -379,33 +379,19 @@ export default function AdminGroupingPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* 1. COMPACT PAGE HEADER */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#e6ece7] pb-4">
-        <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11px] font-medium text-[#5d6a61] mb-1">
-            <Link to="/admin/dashboard" className="hover:text-[#18251c] transition-colors">
-              Admin Portal
-            </Link>
-            <ChevronRight className="w-3 h-3 text-[#8ca393]" />
-            <span>Operasional</span>
-            <ChevronRight className="w-3 h-3 text-[#8ca393]" />
-            <span className="text-[#18251c] font-semibold">Pengelompokan</span>
-          </nav>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#18251c] leading-tight">
-            Pengelompokan Keberangkatan
-          </h2>
-          <p className="text-xs text-[#5d6a61] mt-0.5">
-            Kelola kelompok peserta berdasarkan jadwal, kapasitas minimal 7 orang, dan penugasan pemandu.
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold tracking-tight text-[#18251c]">
+          Pengelompokan
+        </h2>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => loadAll(true)}
             disabled={refreshing || loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dce4dd] bg-white px-3 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] disabled:opacity-50 cursor-pointer whitespace-nowrap transition-colors"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#dce4dd] bg-white px-3 text-xs font-semibold text-[#18251c] hover:bg-[#f4f7f4] disabled:opacity-50 cursor-pointer whitespace-nowrap transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#5d6a61] ${refreshing ? 'animate-spin' : ''}`} />
             <span>Muat Ulang</span>
@@ -415,7 +401,7 @@ export default function AdminGroupingPage() {
             type="button"
             onClick={() => setShowCreateModal(true)}
             disabled={schedules.filter((s) => s.status !== 'TIDAK_AKTIF').length === 0}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#247844] px-3.5 text-xs font-semibold text-white hover:bg-[#1e663a] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#247844] px-3.5 text-xs font-semibold text-white hover:bg-[#1e663a] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Buat Pengelompokan</span>
